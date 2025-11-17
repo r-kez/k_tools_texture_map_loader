@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "k_tools_texture_map_loader"
-version = "1.0.0"
+version = "1.0.6"
 name = "K-Tools: Texture Map Loader"
-tagline = " An easy way to load Texture Sets in your Material"
+tagline = " An easy way to load Texture Sets in your Shader Material"
 maintainer = "Robert Kezives <kezives3D@gmail.com>"
 
 type = "add-on"

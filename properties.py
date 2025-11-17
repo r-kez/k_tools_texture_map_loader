@@ -1,5 +1,3 @@
-# File: k_tools_texture_map_loader/properties.py
-
 import bpy
 from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy.types import PropertyGroup, Node
@@ -23,8 +21,6 @@ class TML_NodeProperties(PropertyGroup):
         description="Internal property to track image changes",
         default="" 
     ) # type: ignore
-    
-    # A 'image_proxy' foi removida
 
 
 # 2. Define classes and register/unregister functions

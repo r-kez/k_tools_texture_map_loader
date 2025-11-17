@@ -6,13 +6,33 @@ import os
 MAPS_LOADER_GROUP_NAME = "K-Tools: Maps Loader"
 MAPPING_GROUP_NAME = "K-Tools: Mapping"
 BSDF_GROUP_NAME = "K-Tools: BSDF"
-ASSET_FILENAME = "assets_tml.blend"
+ASSET_FILENAME_LEGACY = "assets_tml.blend"
+ASSET_FILENAME_V5 = "assets_tml_v5.blend"
 ASSET_FOLDER_NAME = "blend_assets" # Corrected folder name
 
 def get_asset_filepath():
-    """Finds the absolute path to the asset file."""
+    """
+    Encontra o caminho absoluto para o arquivo de assets apropriado
+    com base na versão do Blender. Retorna None se não encontrar.
+    """
     addon_dir = os.path.dirname(__file__)
-    return os.path.join(addon_dir, ASSET_FOLDER_NAME, ASSET_FILENAME)
+    asset_folder = os.path.join(addon_dir, ASSET_FOLDER_NAME)
+
+    filename_to_use = ASSET_FILENAME_V5 if bpy.app.version >= (5, 0, 0) else ASSET_FILENAME_LEGACY
+    filepath = os.path.join(asset_folder, filename_to_use)
+
+    if os.path.exists(filepath) and os.path.isfile(filepath): # Check primary file more robustly
+        return filepath
+    else:
+        print(f"TML Asset WARNING: Expected asset file not found or not a file: '{filepath}'")
+        fallback_filename = ASSET_FILENAME_LEGACY if bpy.app.version >= (5, 0, 0) else ASSET_FILENAME_V5
+        fallback_filepath = os.path.join(asset_folder, fallback_filename)
+        if os.path.exists(fallback_filepath) and os.path.isfile(fallback_filepath): # Check fallback file more robustly
+            print(f"TML Asset WARNING: Using fallback asset file: '{fallback_filename}'")
+            return fallback_filepath
+        else:
+            print(f"TML Asset ERROR: Neither expected nor fallback asset file found in '{asset_folder}'. Cannot load assets.")
+            return None # Return None if neither exists or is a file
 
 def load_node_group(filepath, group_name, link=False):
     """
@@ -34,8 +54,8 @@ def load_node_group(filepath, group_name, link=False):
     # If linking, existing is fine. If appending, we still load to get a fresh copy source.
     existing_group = bpy.data.node_groups.get(group_name)
     if existing_group and link: # If linking and it exists, we are done
-         print(f"TML Asset: Using existing linked group '{group_name}'")
-         return existing_group
+        print(f"TML Asset: Using existing linked group '{group_name}'")
+        return existing_group
 
     # Load the library
     try:
@@ -89,8 +109,8 @@ def ensure_node_group(group_name, link=False):
     # If appending and it exists, we still might need to load (if it's linked)
     # or just return the existing one if it's already local.
     if not link and existing_group and not existing_group.library:
-         # print(f"TML Asset: Using existing local group '{group_name}'") # Debug
-         return existing_group
+        # print(f"TML Asset: Using existing local group '{group_name}'") # Debug
+        return existing_group
 
     # If we need to load (either doesn't exist, or it's linked and we need local)
     asset_file = get_asset_filepath()

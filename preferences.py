@@ -1,5 +1,3 @@
-# File: k_tools_texture_map_loader/preferences.py
-
 import bpy
 from bpy.types import (
     AddonPreferences,
@@ -16,18 +14,17 @@ from bpy.props import (
 
 # 1. Default keywords dictionary
 DEFAULT_KEYWORDS = {
-    # --- ESTA É A LINHA CORRIGIDA ---
-    "Diffuse":          (["diff", "albedo", "basecolor", "color", "_ALB", "diffuse"], 'COLOR'),
-    "Metalness":        (["metalness", "Metallic", "metallic", "_MET"], 'UTILITY'),
-    "Roughness":        (["rough", "gloss", "Roughness", "_Rgh", "glossiness"], 'UTILITY'),
-    "Alpha":            (["alpha", "opacity", "mask", "alphamask", "opacitymask"], 'UTILITY'),
-    "Normal":           (["normal", "nrm", "Normal", "NormlGL", "NormalDX", "_NOR"], 'UTILITY'),
-    "Displacement":     (["disp", "height", "Displacement"], 'UTILITY'),
-    "Transmission":     (["transmission", "transmissive", "refraction"], 'UTILITY'),
-    "AmbientOcclusion": (["AmbientOcclusion", "ao"], 'UTILITY'),
-    "Emission":         (["emission", "emissive", "emit"], 'COLOR'),
-    "Subsurface":       (["scatter", "sss", "subsurface"], 'COLOR'),
-    "Packed":           (["ORM", "ARM"], 'UTILITY'),
+    "Diffuse":          (["diff", "albedo", "basecolor", "color", "_ALB", "diffuse"],       'COLOR'),
+    "Metalness":        (["metalness", "Metallic", "metallic", "_MET"],                     'UTILITY'),
+    "Roughness":        (["rough", "gloss", "Roughness", "_Rgh", "glossiness"],             'UTILITY'),
+    "Alpha":            (["alpha", "opacity", "mask", "alphamask", "opacitymask"],          'UTILITY'),
+    "Normal":           (["normal", "nrm", "Normal", "NormlGL", "NormalDX", "_NOR", "nor"], 'UTILITY'),
+    "Displacement":     (["disp", "height", "Displacement"],                                'UTILITY'),
+    "Transmission":     (["transmission", "transmissive", "refraction"],                    'UTILITY'),
+    "AmbientOcclusion": (["AmbientOcclusion", "ao"],                                        'UTILITY'),
+    "Emission":         (["emission", "emissive", "emit"],                                  'COLOR'),
+    "Subsurface":       (["scatter", "sss", "subsurface"],                                  'COLOR'),
+    "Packed":           (["ORM", "ARM", "orm", "arm"],                                      'UTILITY'),
 }
 
 
@@ -217,7 +214,7 @@ class TML_Preferences(AddonPreferences):
         layout.separator()
         layout.operator(TML_OT_KeywordListRestore.bl_idname, icon='RECOVER_LAST', text="Restore Defaults")
 
-# --- NOVO BOX PARA CONFIGURAÇÕES DE COLORSPACE ---
+# --- CONFIGURAÇÕES DE COLORSPACE ---
         box = layout.box()
         box.label(text="Auto Color Space Settings:")
         row = box.row()
@@ -240,7 +237,6 @@ class TML_Preferences(AddonPreferences):
         op.url = "https://linktr.ee/rkezives"
 
 
-# (classes, register, and unregister are unchanged)
 classes = (
     TML_MapTypeKeywords,
     TML_UL_KeywordList,

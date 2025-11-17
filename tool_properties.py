@@ -1,7 +1,7 @@
 # File: k_tools_texture_map_loader/tool_properties.py
 
 import bpy
-from bpy.props import EnumProperty, PointerProperty, FloatProperty, BoolProperty
+from bpy.props import EnumProperty, PointerProperty, FloatProperty, BoolProperty, IntProperty
 from bpy.types import PropertyGroup, Scene
 from . import utils # Para encontrar os nós
 
@@ -29,7 +29,7 @@ def update_batch_property(self, context, prop_name):
     new_value = getattr(self, prop_name)
 
     # 4. Aplicar em lote
-    print(f"TML Batch Update: Setting '{prop_name}' to '{new_value}' for {len(image_nodes)} nodes in '{target_tree.name}'.")
+    #print(f"TML Batch Update: Setting '{prop_name}' to '{new_value}' for {len(image_nodes)} nodes in '{target_tree.name}'.")
     for node in image_nodes:
         if hasattr(node, prop_name):
             try:
@@ -128,6 +128,21 @@ class TML_ToolProperties(PropertyGroup):
         name="Global Settings",
         description="Expand Global Settings",
         default=False
+    ) # type: ignore
+
+    recursive_search: BoolProperty(
+            name="Recursive Search",
+            description="Search for Image Texture nodes inside nested Node Groups",
+            default=False
+        ) # type: ignore
+
+    recursion_depth: IntProperty(
+        name="Depth",
+        description="How many levels of nested groups to search into (1 = no recursion)",
+        default=2,
+        min=1,
+        soft_max=5,
+        max=10
     ) # type: ignore
 
 # --- Registro ---

@@ -90,6 +90,43 @@ def build_keyword_map(prefs):
     return keyword_map
 
 
+def find_image_nodes_recursive(node_tree, max_depth, current_depth=0, visited_trees=None):
+    """
+    Busca recursivamente por Image Texture nodes, até max_depth.
+    visited_trees previne loops infinitos.
+    """
+    if not node_tree or current_depth >= max_depth:
+        return []
+
+    # Inicializar/Gerenciar árvores visitadas para evitar loops
+    if visited_trees is None:
+        visited_trees = set()
+    if node_tree in visited_trees:
+        # print(f"TML Recursive: Loop detected or tree already visited: '{node_tree.name}'. Stopping this branch.")
+        return []
+    visited_trees.add(node_tree) # Marcar como visitado NESTE CAMINHO
+
+    image_nodes = []
+    # print(f"TML Recursive (Depth {current_depth}): Searching in '{node_tree.name}'") # Debug
+    for node in node_tree.nodes:
+        if node.type == 'TEX_IMAGE':
+            image_nodes.append(node)
+            # print(f"  Found TEX_IMAGE: {node.name}") # Debug
+        elif node.type == 'GROUP' and node.node_tree:
+            # print(f"  Entering Group: {node.node_tree.name}") # Debug
+            # Criar uma CÓPIA do set de visitados para o novo ramo
+            branch_visited = visited_trees.copy()
+            image_nodes.extend(
+                find_image_nodes_recursive(
+                    node.node_tree,
+                    max_depth,
+                    current_depth + 1,
+                    branch_visited # Passar a cópia
+                )
+            )
+
+    return image_nodes
+
 def get_node_map_info(node, keyword_map):
     name_to_check = node.label if node.label else node.name
     parts = re.split(r'[\._ -]', name_to_check.lower())
@@ -105,11 +142,20 @@ def get_sorted_image_nodes(node_tree, context):
     """
     Gets all image nodes from a tree and sorts them.
     """
+    tool_props = context.scene.tml_tool_props
+    target_tree = get_target_node_tree(context)
+    
     if not node_tree or not context:
         return []
 
-    nodes = find_image_nodes_in_tree(node_tree)
-    
+    # Escolher a função de busca
+    if tool_props.recursive_search:
+        # print(f"TML GetSorted: Using recursive search (Depth: {tool_props.recursion_depth})") # Debug
+        nodes = find_image_nodes_recursive(target_tree, tool_props.recursion_depth)
+    else:
+        # print("TML GetSorted: Using simple search") # Debug
+        nodes = find_image_nodes_in_tree(target_tree)
+
     if not nodes:
         return []
         
@@ -166,9 +212,6 @@ def get_file_map_info(filename, keyword_map):
             
     return ("Unknown", "UTILITY")    
 
-# ============================================================
-# NOVA ALTERNATIVA: Usando space.path
-# ============================================================
 
 def get_target_group_tree(context):
     """
@@ -202,8 +245,6 @@ def get_target_group_tree(context):
     if not material_tree:
         print("DEBUG: No material tree found.") # DEBUG
         return None
-
-    # --- LÓGICA ---
 
     # 1. Caso "Selecionado": Estamos no nível do material
     if viewed_tree == material_tree:
@@ -270,7 +311,7 @@ def _get_active_group_tree_internal(context):
         if viewed_tree and viewed_tree != material_tree: return viewed_tree
     return None
 
-# --- NOVA FUNÇÃO MESTRE ---
+
 def get_target_node_tree(context):
     """
     Determina a árvore alvo (material ou grupo selecionado)

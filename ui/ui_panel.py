@@ -18,8 +18,18 @@ class TML_PT_MainPanel(Panel):
         layout = self.layout
         tool_props = context.scene.tml_tool_props
         mat = context.material
+        
+        box_mode = layout.box()
+        row_mode = box_mode.row()
+        row_mode.prop(tool_props, 'search_mode', expand=True)        
+        row_mode = box_mode.row()
+        # Controles de Recursão
+        sub_row = row_mode.row(align=True)
+        sub_row.prop(tool_props, "recursive_search", text="Recursive", icon='FOLDER_REDIRECT' if tool_props.recursive_search else 'FILE_FOLDER')
+        
+        if tool_props.recursive_search:
+            sub_row.prop(tool_props, "recursion_depth", text="Depth")
 
-        layout.prop(tool_props, 'search_mode', expand=True)
         # ADD NODE GROUPS
         box_add = layout.box()
         row_add = box_add.row(align=True)
@@ -33,6 +43,8 @@ class TML_PT_MainPanel(Panel):
         
         row_connect = box_add.row()
         row_connect.operator(operators.TML_OT_ConnectGroups.bl_idname, icon='LINKED', text='Connect Selected Nodes')
+
+
 
         target_tree = utils.get_target_node_tree(context)
         if not target_tree:
@@ -50,14 +62,17 @@ class TML_PT_MainPanel(Panel):
             layout.label(text=f"Target Material: {target_tree.name}", icon='MATERIAL')
 
         box = layout.box()
-        row = box.row()
+        row = box.row(align=True)
         row.operator(operators.TML_OT_LoadTextureSet.bl_idname, text="Load Texture Set", icon='FILEBROWSER')
+
+        row.scale_x = 0.5
+        row.operator(operators.TML_OT_CleanImageNodes.bl_idname, text='Reset', icon='TRASH')
 
         row = box.row(align=True)
         can_operate = target_tree is not None
         icon = 'TRIA_DOWN' if tool_props.global_config_exp else 'TRIA_RIGHT'
         row.alignment ='LEFT'        
-        row.prop(tool_props, 'global_config_exp', toggle=False, icon=icon, emboss=False)
+        row.prop(tool_props, 'global_config_exp', toggle=False, icon=icon, emboss=False, text='Settings:')
         row = box.row()
 
         if tool_props.global_config_exp:
@@ -76,9 +91,14 @@ class TML_PT_MainPanel(Panel):
             col.prop(tool_props, "interpolation", text="")
             col.prop(tool_props, "projection", text="")
             if tool_props.projection == 'BOX':
-                row_blend = col.row(align=True); row_blend.alignment = 'RIGHT'
+                row_blend = col.row(align=True)
                 row_blend.prop(tool_props, "projection_blend")
             col.prop(tool_props, "extension", text="")
+
+            original_reset_enabled = layout.enabled
+            col.enabled = can_operate and (tool_props.search_mode == 'ACTIVE_GROUP') and (context.active_node is not None)
+            col.operator(operators.TML_OT_ResetGroupInputs.bl_idname, text="Reset Inputs", icon='RECOVER_LAST')
+            col.enabled = original_reset_enabled
 
         # --- Lista de Nós de Imagem ---
         image_nodes = utils.get_sorted_image_nodes(target_tree, context)

@@ -11,7 +11,6 @@ from mathutils import Vector
 #
 #####################################################################
 class TML_OT_LoadTextureSet(Operator, OperatorFileListElement):
-    # ... (bl_idname, bl_label, props inalterados) ...
     bl_idname = "tml.load_texture_set"
     bl_label = "Load Texture Set"
     bl_options = {'REGISTER', 'UNDO'}
@@ -30,35 +29,48 @@ class TML_OT_LoadTextureSet(Operator, OperatorFileListElement):
             self.report({'ERROR'}, "No target node tree found (check mode).")
             return {'CANCELLED'}
 
-        # (O resto da lógica 'execute' permanece a mesma)
         prefs = utils.get_addon_preferences(context)
         tool_props = context.scene.tml_tool_props
+
         if not prefs: self.report({'ERROR'}, "Prefs error."); return {'CANCELLED'}
         kw_map = utils.build_keyword_map(prefs)
         node_map = {}
-        image_nodes = utils.find_image_nodes_in_tree(target_tree) # Busca na árvore alvo
+
+        if tool_props.recursive_search:
+            print(f"TML Load: Using recursive search (Depth: {tool_props.recursion_depth})") # Debug
+            image_nodes = utils.find_image_nodes_recursive(target_tree, tool_props.recursion_depth)
+        else:
+            print("TML Load: Using simple search") # Debug
+            image_nodes = utils.find_image_nodes_in_tree(target_tree)
+
         for node in image_nodes:
             map_info = utils.get_node_map_info(node, kw_map)
             map_type = map_info[0]
             if map_type != "Unknown" and map_type not in node_map: node_map[map_type] = node
         loaded_count = 0
+
         if not self.files: return {'CANCELLED'}
         for file_elem in self.files:
             filepath = os.path.join(self.directory, file_elem.name)
             filename = file_elem.name
             map_info = utils.get_file_map_info(filename, kw_map)
             map_type = map_info[0]; data_type = map_info[1]
+
             if map_type == "Unknown": continue
             target_node = node_map.get(map_type)
+
             if not target_node: continue
             try: new_image = bpy.data.images.load(filepath); loaded_count += 1
             except Exception as e: self.report({'ERROR'}, f"Load error: {filename}. {e}"); continue
+
             target_node.image = new_image
             target_node.interpolation = tool_props.interpolation
             target_node.projection = tool_props.projection
+
             if target_node.projection == 'BOX': target_node.projection_blend = tool_props.projection_blend
             target_node.extension = tool_props.extension
             target_cs = prefs.color_space_color if data_type == 'COLOR' else prefs.color_space_utility
+
             try: new_image.colorspace_settings.name = target_cs
             except: pass # Ignorar erro de colorspace
         self.report({'INFO'}, f"Loaded {loaded_count} textures.")
@@ -72,7 +84,6 @@ class TML_OT_LoadTextureSet(Operator, OperatorFileListElement):
 #
 #####################################################################
 class TML_OT_GetBatchSettings(Operator):
-    # ... (bl_idname, bl_label inalterados) ...
     bl_idname = "tml.get_batch_settings"
     bl_label = "Get Batch Settings"
     bl_options = {'REGISTER', 'UNDO'}
@@ -147,7 +158,11 @@ class TML_OT_ApplyBatchSettings(Operator):
             self.report({'ERROR'}, "No target node tree found.")
             return {'CANCELLED'}
 
-        image_nodes = utils.find_image_nodes_in_tree(target_tree)
+        if tool_props.recursive_search:
+            image_nodes = utils.find_image_nodes_recursive(target_tree, tool_props.recursion_depth)
+        else:
+            image_nodes = utils.find_image_nodes_in_tree(target_tree)
+
         tool_props = context.scene.tml_tool_props
 
         if not image_nodes:
@@ -199,6 +214,8 @@ def get_node_editor_view_center(context):
 #####################################################################
 #
 #####################################################################
+DEFAULT_NODE_WIDTH = 250.0
+
 class TML_OT_AddAssetGroupBase(Operator):
     """Classe base para operadores que adicionam node groups."""
     bl_idname = "tml.add_asset_group_base"
@@ -210,7 +227,8 @@ class TML_OT_AddAssetGroupBase(Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.material and context.material.use_nodes
+        mat = getattr(context, "material", None)
+        return mat is not None and mat.use_nodes
 
     def execute(self, context):
         # Acessar/Modificar as variáveis globais
@@ -237,6 +255,7 @@ class TML_OT_AddAssetGroupBase(Operator):
         new_node.node_tree = node_group
         new_node.name = node_group.name
         new_node.label = node_group.name.split(':')[-1].strip()
+        new_node.width = DEFAULT_NODE_WIDTH
 
         current_center = get_node_editor_view_center(context)
         apply_offset = False # Flag para saber se aplicamos offset
@@ -307,8 +326,8 @@ SOCKET_MAP_CONNECT = {
     "Roughness":         ("Roughness",         "Roughness"),
     "Alpha":             ("Alpha",             "Alpha"),
     "Normal":            ("Normal",            "Normal"),
-    "Displacement":      ("Displacement",      "Displacement"),
     "Transmission":      ("Transmission",      "Transmission"),
+    "Displacement":      ("Displacement",      "Displacement"),
     "Ambient Occlusion": ("Ambient Occlusion", "AmbientOcclusion"),
     "Emission":          ("Emission",          "Emission"),
     "Subsurface Weight": ("Subsurface Weight", "Subsurface Weight"),
@@ -319,109 +338,272 @@ MAPPING_LOADER_SOCKET_MAP = {
     "Rotation Angle": "Rotation Angle", # Saída Mapping : Entrada Loader (AJUSTE AMBOS NOMES SE NECESSÁRIO)
 }
 
+BSDF_OUTPUT_SOCKET_MAP = {
+    "BSDF": "Surface",
+    "Displacement": "Displacement",
+}
+
+
+# --- OPERADOR CONNECT ---
 class TML_OT_ConnectGroups(Operator):
     """
-    Connects selected K-Tools groups (Mapping > Loader > BSDF).
-    Select 2 or 3 groups (Mapping, Loader, BSDF).
+    Connects selected K-Tools groups (Mapping > Loader > BSDF)
+    and optionally connects BSDF to Material Output.
+    Select 2, 3 or 4 nodes (Mapping, Loader, BSDF, Material Output).
     """
-    bl_idname = "tml.connect_loader_to_bsdf" # Mantendo o idname antigo por compatibilidade
-    bl_label = "Connect K-Tools Nodes" # Label mais genérico
+    bl_idname = "tml.connect_loader_to_bsdf" # Mantendo idname
+    bl_label = "Connect Selected Nodes" # Label atualizado
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
     def poll(cls, context):
-        # Requer material, editor correto, e 2 ou 3 nós de grupo selecionados
-        return (context.material and context.material.use_nodes and
+        # Requer material, editor correto
+        if not (context.material and context.material.use_nodes and
                 context.space_data.type == 'NODE_EDITOR' and
-                context.space_data.tree_type == 'ShaderNodeTree' and
-                len(context.selected_nodes) in [2, 3] and # Aceitar 2 ou 3
-                all(n.type == 'GROUP' for n in context.selected_nodes))
+                context.space_data.tree_type == 'ShaderNodeTree'):
+            return False
+
+        selected = context.selected_nodes
+        count = len(selected)
+
+        # Aceitar 2, 3 ou 4 nós selecionados
+        if not (2 <= count <= 4):
+            return False
+
+        # Verificar tipos: Apenas GROUP ou OUTPUT_MATERIAL permitidos
+        allowed_types = {'GROUP', 'OUTPUT_MATERIAL'}
+        if not all(n.type in allowed_types for n in selected):
+            return False
+
+        # Verificar se há pelo menos um dos nós K-Tools (para evitar conectar Mapeamento->Output)
+        has_ktool_node = any(
+            n.type == 'GROUP' and n.node_tree and (
+                n.node_tree.name.startswith(assets.MAPS_LOADER_GROUP_NAME) or
+                n.node_tree.name.startswith(assets.BSDF_GROUP_NAME) or
+                n.node_tree.name.startswith(assets.MAPPING_GROUP_NAME)
+            ) for n in selected
+        )
+        return has_ktool_node
 
     def execute(self, context):
         mat_tree = context.material.node_tree
         selected = context.selected_nodes
-        loader_node = None
-        bsdf_node = None
-        mapping_node = None # Novo
+        loader_node, bsdf_node, mapping_node, output_node = None, None, None, None
 
-        # Identificar os três tipos de nós
+        # Identify nodes
         for node in selected:
-            if node.node_tree:
-                if node.node_tree.name.startswith(assets.MAPS_LOADER_GROUP_NAME):
-                    loader_node = node
-                elif node.node_tree.name.startswith(assets.BSDF_GROUP_NAME):
-                    bsdf_node = node
-                elif node.node_tree.name.startswith(assets.MAPPING_GROUP_NAME):
-                    mapping_node = node
+            if node.type == 'GROUP' and node.node_tree:
+                if node.node_tree.name.startswith(assets.MAPS_LOADER_GROUP_NAME): loader_node = node
+                elif node.node_tree.name.startswith(assets.BSDF_GROUP_NAME): bsdf_node = node
+                elif node.node_tree.name.startswith(assets.MAPPING_GROUP_NAME): mapping_node = node
+            elif node.type == 'OUTPUT_MATERIAL' and node.is_active_output: output_node = node
 
-        # Verificar se temos pelo menos o Loader (essencial)
-        if not loader_node:
-            self.report({'ERROR'}, f"A '{assets.MAPS_LOADER_GROUP_NAME}' node must be selected.")
-            return {'CANCELLED'}
+        can_connect_map_load = mapping_node and loader_node
+        can_connect_load_bsdf = loader_node and bsdf_node
+        can_connect_bsdf_out = bsdf_node and output_node
 
-        links = mat_tree.links
-        links_created = 0
-        report_messages = []
+        if not (can_connect_map_load or can_connect_load_bsdf or can_connect_bsdf_out):
+            self.report({'WARNING'}, "Select at least two connectable nodes.")
+            return {'CANCELLED'} # Explicit return
 
-        # --- Bloco 1: Conectar Mapping -> Loader ---
-        if mapping_node and loader_node:
-            print(f"TML Connect: Checking Mapping '{mapping_node.name}' -> Loader '{loader_node.name}'")
+        links = mat_tree.links; links_created = 0; report_messages = []
+        skipped_load_bsdf_due_to_no_image = False
+
+        # --- Bloco 1: Mapping -> Loader ---
+        if can_connect_map_load:
+            count_before = links_created
             for map_out_name, load_in_name in MAPPING_LOADER_SOCKET_MAP.items():
-                out_sock = mapping_node.outputs.get(map_out_name)
-                in_sock = loader_node.inputs.get(load_in_name)
+                out_sock = mapping_node.outputs.get(map_out_name); in_sock = loader_node.inputs.get(load_in_name)
+                if not out_sock or not in_sock or in_sock.is_linked: continue
+                links.new(out_sock, in_sock); links_created += 1
+            if links_created > count_before: report_messages.append("Map->Load")
 
-                if not out_sock or not in_sock: continue
-                if in_sock.is_linked: continue # Não sobrescrever
-
-                print(f"TML Connect: Linking Mapping '{map_out_name}' -> Loader '{load_in_name}'")
-                links.new(out_sock, in_sock)
-                links_created += 1
-            if links_created > 0: report_messages.append("Mapped->Loader")
-
-
-        # --- Bloco 2: Conectar Loader -> BSDF ---
-        if loader_node and bsdf_node:
-            print(f"TML Connect: Checking Loader '{loader_node.name}' -> BSDF '{bsdf_node.name}'")
-            loader_tree = loader_node.node_tree # Árvore interna do loader
-
-            # Usar um cache para nós internos para evitar buscas repetidas
-            internal_img_nodes_cache = {
-                name: loader_tree.nodes.get(name)
-                for _, (_, name) in SOCKET_MAP_CONNECT.items()
-            }
-
+        # --- Bloco 2: Loader -> BSDF ---
+        if can_connect_load_bsdf:
+            loader_tree = loader_node.node_tree; internal_img_nodes_cache = { name: loader_tree.nodes.get(name) for _, (_, name) in SOCKET_MAP_CONNECT.items() }
+            count_before = links_created; loader_bsdf_links_made_in_this_block = 0
             for loader_out_name, (bsdf_in_name, internal_img_node_name) in SOCKET_MAP_CONNECT.items():
-                out_sock = loader_node.outputs.get(loader_out_name)
-                in_sock = bsdf_node.inputs.get(bsdf_in_name)
-
+                out_sock = loader_node.outputs.get(loader_out_name); in_sock = bsdf_node.inputs.get(bsdf_in_name)
                 if not out_sock or not in_sock: continue
-
-                # Verificar se o nó interno existe e tem imagem
                 internal_img_node = internal_img_nodes_cache.get(internal_img_node_name)
-                if not internal_img_node or not internal_img_node.image:
-                    continue # Pular se nó interno não existe ou não tem imagem
+                if not internal_img_node: continue
+                if not internal_img_node.image: skipped_load_bsdf_due_to_no_image = True; continue
+                if in_sock.is_linked: continue
+                links.new(out_sock, in_sock); links_created += 1; loader_bsdf_links_made_in_this_block += 1
+            if loader_bsdf_links_made_in_this_block > 0: report_messages.append("Load->BSDF")
 
-                if in_sock.is_linked: continue # Não sobrescrever
+        # --- Bloco 3: BSDF -> Material Output ---
+        if can_connect_bsdf_out:
+            count_before = links_created
+            for bsdf_out_name, output_in_name in BSDF_OUTPUT_SOCKET_MAP.items():
+                bsdf_out_sock = bsdf_node.outputs.get(bsdf_out_name); output_in_sock = output_node.inputs.get(output_in_name)
+                if bsdf_out_sock and output_in_sock and not output_in_sock.is_linked:
+                    links.new(bsdf_out_sock, output_in_sock); links_created += 1
+            if links_created > count_before: report_messages.append("BSDF->Out")
 
-                print(f"TML Connect: Linking Loader '{loader_out_name}' -> BSDF '{bsdf_in_name}' (Image found in '{internal_img_node_name}')")
-                links.new(out_sock, in_sock)
-                links_created += 1
-            if "Mapped->Loader" not in report_messages and links_created > 0: # Evitar duplicar se M->L já foi contado
-                report_messages.append("Loader->BSDF")
+        # --- Reportar Resultado (Revisado para garantir retorno) ---
+        final_message = ""
+        report_type = {'INFO'} # Default type
 
-
-        # --- Reportar Resultado ---
         if links_created > 0:
-            message = f"Created {links_created} link(s) ({' & '.join(report_messages)})."
-            self.report({'INFO'}, message)
-        elif not mapping_node and not bsdf_node:
-            self.report({'WARNING'}, "Select Loader and Mapping or BSDF node.")
+            final_message = f"Created {links_created} link(s) ({', '.join(report_messages)})."
+            if can_connect_load_bsdf and skipped_load_bsdf_due_to_no_image:
+                final_message += " (Note: Some Load->BSDF links skipped; assign images first)"
+        elif can_connect_load_bsdf and skipped_load_bsdf_due_to_no_image and not any(m in report_messages for m in ["Map->Load", "BSDF->Out"]):
+            final_message = "Connect Failed: No images assigned to internal Loader nodes for BSDF connection."
+            report_type = {'WARNING'}
         else:
-            self.report({'INFO'}, "No new links needed or created.")
+            final_message = "No new links needed (check selection/existing links)."
+
+        # Report the message
+        if final_message:
+            self.report(report_type, final_message)
 
         return {'FINISHED'}
 
+class TML_OT_CleanImageNodes(Operator):
+    """
+    Removes the assigned image from all Image Texture nodes
+    within the target tree (respecting search mode and recursion).
+    """
+    bl_idname = "tml.clean_image_nodes"
+    bl_label = "Clean All Image Nodes"
+    bl_description = "Remove images from all Image Texture nodes in the target (Group/Material)"
+    bl_options = {'REGISTER', 'UNDO'}
 
+    @classmethod
+    def poll(cls, context):
+        """Verifica se há uma árvore alvo."""
+        return utils.get_target_node_tree(context) is not None
+
+    def execute(self, context):
+        tool_props = context.scene.tml_tool_props
+        target_tree = utils.get_target_node_tree(context)
+
+        if not target_tree:
+            self.report({'WARNING'}, "No target tree found (check mode).")
+            return {'CANCELLED'}
+
+        # Encontrar nós de imagem respeitando as configurações de busca
+        if tool_props.recursive_search:
+            image_nodes = utils.find_image_nodes_recursive(target_tree, tool_props.recursion_depth)
+        else:
+            image_nodes = utils.find_image_nodes_in_tree(target_tree)
+
+        if not image_nodes:
+            self.report({'INFO'}, f"No Image Texture nodes found in '{target_tree.name}'. Nothing to clean.")
+            return {'CANCELLED'}
+
+        cleaned_count = 0
+        # Iterar pelos nós encontrados e limpar a propriedade 'image'
+        for node in image_nodes:
+            if node.image: # Limpar apenas se houver uma imagem
+                node.image = None
+                cleaned_count += 1
+
+        if cleaned_count > 0:
+            self.report({'INFO'}, f"Cleaned images from {cleaned_count} node(s) in '{target_tree.name}'.")
+        else:
+            # Se nenhum nó tinha imagem para limpar
+            self.report({'INFO'}, f"No assigned images found to clean in '{target_tree.name}'.")
+
+        return {'FINISHED'}
+class TML_OT_ResetGroupInputs(Operator):
+    """
+    Resets all unconnected input sockets of the active
+    Node Group to their default values (like pressing Backspace
+    on each one).
+    """
+    bl_idname = "tml.reset_group_inputs"
+    bl_label = "Reset Node Group Inputs"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        # This operator requires a selected group node
+        if not (context.material and context.material.use_nodes and
+                context.space_data.type == 'NODE_EDITOR'):
+            return False
+        
+        active_node = context.active_node
+        return (active_node is not None and
+                active_node.type == 'GROUP' and
+                active_node.node_tree is not None)
+
+    def execute(self, context):
+        node = context.active_node
+        if not node or node.type != 'GROUP' or not node.node_tree:
+            return {'CANCELLED'}
+
+        node_tree = node.node_tree
+        instance_sockets = node.inputs
+        
+        # Get the internal socket definitions from the interface
+        reset_count = 0
+        
+        # Iterate through the node group's interface inputs
+        for iface_item in node_tree.interface.items_tree:
+            # Skip if not an input socket
+            if iface_item.item_type != 'SOCKET' or iface_item.in_out != 'INPUT':
+                continue
+            
+            # Find the corresponding instance socket by identifier
+            inst_sock = None
+            for sock in instance_sockets:
+                if sock.identifier == iface_item.identifier:
+                    inst_sock = sock
+                    break
+            
+            if not inst_sock:
+                continue
+
+            # Skip sockets that are connected
+            if inst_sock.is_linked:
+                continue
+
+            # Check if the socket type supports default_value
+            if not hasattr(iface_item, 'default_value') or not hasattr(inst_sock, 'default_value'):
+                continue
+
+            # Get the default value from the interface
+            default_val = iface_item.default_value
+
+            # Check if current value is already at default
+            current_val = inst_sock.default_value
+            is_same = False
+            
+            # Handle different value types
+            if hasattr(current_val, '__len__') and not isinstance(current_val, str):
+                # Vector/Color types - compare each component
+                try:
+                    is_same = all(abs(a - b) < 0.0001 for a, b in zip(current_val, default_val))
+                except (TypeError, ValueError):
+                    is_same = False
+            else:
+                # Scalar types (float, int, bool)
+                try:
+                    is_same = (abs(current_val - default_val) < 0.0001 if isinstance(current_val, float) 
+                                else current_val == default_val)
+                except (TypeError, ValueError):
+                    is_same = False
+
+            if is_same:
+                continue
+
+            # Reset the value
+            try:
+                inst_sock.default_value = default_val
+                reset_count += 1
+            except Exception as e:
+                print(f"TML Reset Error: Failed to reset '{inst_sock.name}': {e}")
+
+        # Report results
+        if reset_count > 0:
+            self.report({'INFO'}, f"Reset {reset_count} input(s) on '{node.name}' to default values")
+        else:
+            self.report({'INFO'}, "All unconnected inputs are already at default values")
+
+        return {'FINISHED'}
 # --- Registro ---
 classes = (
     TML_OT_LoadTextureSet,
@@ -432,6 +614,8 @@ classes = (
     TML_OT_AddMapsLoaderNode,
     TML_OT_AddBsdfNode, 
     TML_OT_ConnectGroups,   
+    TML_OT_CleanImageNodes,
+    TML_OT_ResetGroupInputs,
 )
 
 def register():

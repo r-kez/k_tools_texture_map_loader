@@ -1,9 +1,7 @@
-# File: k_tools_texture_map_loader/tool_properties.py
-
 import bpy
 from bpy.props import EnumProperty, PointerProperty, FloatProperty, BoolProperty, IntProperty
 from bpy.types import PropertyGroup, Scene
-from . import utils # Para encontrar os nós
+from . import utils
 
 def update_batch_property(self, context, prop_name):
     """
@@ -69,7 +67,7 @@ class TML_ToolProperties(PropertyGroup):
     Propriedades de ferramenta para operações em lote.
     """
     
-    search_mode: EnumProperty(
+    search_mode: EnumProperty( # type: ignore
             name="Search Mode",
             description="Define where the addon looks for image nodes",
             items=[
@@ -77,21 +75,21 @@ class TML_ToolProperties(PropertyGroup):
                 ('FULL_MATERIAL', "General", "Operate on all nodes in the material"),
             ],
             default='ACTIVE_GROUP',
-        ) # type: ignore
+        )
     
-    interpolation: EnumProperty(
+    interpolation: EnumProperty( # type: ignore
         name="Interpolation",
         items=[
             ('Linear', 'Linear', 'Linear interpolation'),
             ('Closest', 'Closest', 'Closest interpolation'),
             ('Cubic', 'Cubic', 'Cubic interpolation'),
-            ('Smart', 'Smart', 'Smart interpolation (cubic for mipmaps, linear for others)'),
+            ('Smart', 'Smart', 'Smart interpolation'),
         ],
         default='Cubic',
         update=update_interpolation
-    ) # type: ignore
+    )
     
-    projection: EnumProperty(
+    projection: EnumProperty( # type: ignore
         name="Projection",
         items=[
             ('FLAT', 'Flat', 'Flat projection'),
@@ -101,9 +99,9 @@ class TML_ToolProperties(PropertyGroup):
         ],
         default='FLAT',
         update=update_projection
-    ) # type: ignore
+    )
 
-    extension: EnumProperty(
+    extension: EnumProperty( # type: ignore
         name="Extension",
         items=[
             ('REPEAT', 'Repeat', 'Repeat the image'),
@@ -113,37 +111,72 @@ class TML_ToolProperties(PropertyGroup):
         ],
         default='REPEAT',
         update=update_extension
-    ) # type: ignore
-    projection_blend: FloatProperty(
+    )
+    projection_blend: FloatProperty( # type: ignore
         name="Blend",
         description="Blend factor for Box projection",
         min=0.0, max=1.0,
         default=0.5,
         subtype='FACTOR',
         update=update_projection_blend
-    ) # type: ignore
+    )
 
     
-    global_config_exp: BoolProperty(
+    global_config_exp: BoolProperty( # type: ignore
         name="Global Settings",
         description="Expand Global Settings",
         default=False
-    ) # type: ignore
+    )
 
-    recursive_search: BoolProperty(
+    recursive_search: BoolProperty( # type: ignore
             name="Recursive Search",
             description="Search for Image Texture nodes inside nested Node Groups",
-            default=False
-        ) # type: ignore
+            default=True
+        )
 
-    recursion_depth: IntProperty(
+    recursion_depth: IntProperty( # type: ignore
         name="Depth",
         description="How many levels of nested groups to search into (1 = no recursion)",
         default=2,
         min=1,
         soft_max=5,
         max=10
-    ) # type: ignore
+    )
+
+    expand_search_mode: BoolProperty( # type: ignore
+        name="Expand Search Mode",
+        description="",
+        default=True
+    )
+
+    expand_node_groups: BoolProperty( # type: ignore
+        name="Expand Node Groups",
+        description="",
+        default=True
+    )
+
+    expand_image_node_list: BoolProperty( # type: ignore
+        name="Expand Image Node List",
+        description="",
+        default=True
+    )
+
+    expand_utility_panel: BoolProperty( # type: ignore
+        name="Expand Utility Panel",
+        description="",
+        default=True
+    )
+
+    panel_menu: bpy.props.EnumProperty( # type: ignore
+        name="Panel Menu",
+        description="",
+        items=[
+            ('SEARCH', "Search", ""),
+            ('GROUPS', "Groups", ""),
+            ('UTILITY', "Utility", "")
+        ],
+        default='SEARCH'
+    )
 
 # --- Registro ---
 

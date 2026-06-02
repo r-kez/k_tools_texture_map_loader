@@ -3,12 +3,47 @@
 import bpy
 import os
 
-MAPS_LOADER_GROUP_NAME = "K-Tools: Maps Loader"
+MAP_LOADER_GROUP_NAME = "K-Tools: Map Loader"
 MAPPING_GROUP_NAME = "K-Tools: Mapping"
 BSDF_GROUP_NAME = "K-Tools: BSDF"
+ADV_TRANS_GROUP = "K-Tools: Advanced Transparency"
+ADV_NOISE_GROUP = "K-Tools: Advanced Noise"
 ASSET_FILENAME_LEGACY = "assets_tml.blend"
 ASSET_FILENAME_V5 = "assets_tml_v5.blend"
-ASSET_FOLDER_NAME = "blend_assets" # Corrected folder name
+ASSET_FOLDER_NAME = "blend_assets"
+
+# Mapping of base group names to their version-specific names inside the assets_tml_v5.blend file (for Blender 5.0+).
+# The list is in format: ((major, minor, subversion), "versioned_name")
+# It must be sorted in ascending order of the version thresholds.
+NODE_GROUP_VERSION_MAPS = {
+    BSDF_GROUP_NAME: [
+        ((5, 0, 0), "K-Tools: BSDF v5.0"), # For Blender versions 5.0+ up to 5.2
+        ((5, 2, 0), "K-Tools: BSDF v5.2"), # For Blender versions 5.2+ onwards
+    ]
+}
+
+def get_versioned_group_name(base_name):
+    """
+    Returns the version-specific node group name from the mapping based on the current Blender version.
+    If no mapping exists or current version is lower than the lowest threshold, it returns the base_name.
+    """
+    if bpy.app.version < (5, 0, 0):
+        # Versioning is only active for Blender 5.0+ (using the new assets_tml_v5.blend file).
+        # Blender < 5.0.0 uses assets_tml.blend which contains the unversioned group names.
+        return base_name
+
+    version_map = NODE_GROUP_VERSION_MAPS.get(base_name)
+    if not version_map:
+        return base_name
+
+    current_version = bpy.app.version
+    resolved_name = base_name
+
+    for ver_threshold, name in sorted(version_map, key=lambda x: x[0]):
+        if current_version >= ver_threshold:
+            resolved_name = name
+
+    return resolved_name
 
 def get_asset_filepath():
     """
@@ -90,6 +125,10 @@ def load_node_group(filepath, group_name, link=False):
 
     if not loaded_group:
         print(f"TML Asset Error: Group '{group_name}' load initiated but object not found in bpy.data after.")
+    else:
+        # --- LIMPEZA DO STATUS DE ASSET ---
+        if loaded_group.asset_data:
+            loaded_group.asset_clear()
 
     # print(f"TML Asset: Successfully loaded '{loaded_group.name if loaded_group else 'None'}'") # Debug
     return loaded_group
@@ -100,6 +139,9 @@ def ensure_node_group(group_name, link=False):
     Ensures a node group exists. Loads from the asset file if needed.
     Handles linking vs appending.
     """
+    # 1. Resolve the actual name of the group inside the blend file
+    resolved_name = get_versioned_group_name(group_name)
+
     existing_group = bpy.data.node_groups.get(group_name)
 
     # If linking and it exists, we're done.
@@ -114,7 +156,14 @@ def ensure_node_group(group_name, link=False):
 
     # If we need to load (either doesn't exist, or it's linked and we need local)
     asset_file = get_asset_filepath()
-    loaded_group = load_node_group(asset_file, group_name, link=link)
+    loaded_group = load_node_group(asset_file, resolved_name, link=link)
+
+    if not loaded_group:
+        return None
+
+    # Rename the loaded group back to its canonical name if a versioned suffix was loaded
+    if loaded_group.name != group_name:
+        loaded_group.name = group_name
 
     # After loading, try getting by original name again, might exist now
     final_group = bpy.data.node_groups.get(group_name)
@@ -125,11 +174,11 @@ def ensure_node_group(group_name, link=False):
         return loaded_group
 
 
-def append_maps_loader_group(material_name=""):
+def append_map_loader_group(material_name=""):
     """
-    Appends 'K-Tools: Maps Loader' as a unique, local copy and renames it.
+    Appends 'K-Tools: Map Loader' as a unique, local copy and renames it.
     """
-    base_name = MAPS_LOADER_GROUP_NAME
+    base_name = MAP_LOADER_GROUP_NAME
     # Use ensure_node_group with link=False. This will load it if needed,
     # or return an existing local copy.
     source_group = ensure_node_group(base_name, link=False)

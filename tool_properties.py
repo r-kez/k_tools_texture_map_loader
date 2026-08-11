@@ -67,6 +67,18 @@ class TML_ToolProperties(PropertyGroup):
     Propriedades de ferramenta para operações em lote.
     """
     
+    add_pom: BoolProperty( # type: ignore
+        name="Add POM",
+        description="Enable adding the Parallax Occlusion Mapping node during One-Click Setup",
+        default=False
+    )
+
+    use_principled_bsdf: BoolProperty( # type: ignore
+        name="Principled BSDF",
+        description="Use standard Blender Principled BSDF instead of K-Tools BSDF group during One-Click Setup",
+        default=False
+    )
+    
     search_mode: EnumProperty( # type: ignore
             name="Search Mode",
             description="Define where the addon looks for image nodes",

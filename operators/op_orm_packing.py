@@ -10,10 +10,10 @@ class TML_OT_AutoFindORMFiles(bpy.types.Operator, ImportHelper):
     bl_label = "Select Base Map to Auto-Fill"
     bl_options = {'REGISTER', 'UNDO'}
 
-    filter_glob: bpy.props.StringProperty(
+    filter_glob: bpy.props.StringProperty( # type: ignore
         default="*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.tga",
         options={'HIDDEN'},
-    ) # type: ignore
+    )
 
     def execute(self, context):
         filepath = self.filepath

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "k_tools_texture_map_loader"
-version = "1.6.0"
+version = "1.6.5"
 name = "K-Tools: Texture Map Loader"
 tagline = " An easy way to load Texture Sets in your Shader Material"
 maintainer = "Robert Kezives <kezives3D@gmail.com>"
@@ -12,7 +12,7 @@ website = "https://kezives.gumroad.com/l/k_tools_texture_map_loader"
 
 tags = ["Material"]
 
-blender_version_min = "4.2.0"
+blender_version_min = "5.2.0"
 
 license = [
   "SPDX:GPL-3.0-or-later",

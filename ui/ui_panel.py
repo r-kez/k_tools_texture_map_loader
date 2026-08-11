@@ -1,7 +1,7 @@
 import bpy
 from bpy.types import Panel
 from .. import utils
-from ..operators import general_operators
+from .. import operators
 
 class TML_PT_MainPanel(Panel):
     bl_label = "Texture Map Loader"
@@ -27,7 +27,7 @@ class TML_PT_MainPanel(Panel):
         target_tree = utils.get_target_node_tree(context)
 
         # ── ONE-CLICK SETUP ──────────────────────────────────────────────────────
-        self._draw_one_click_setup(layout)
+        self._draw_one_click_setup(layout, tool_props)
 
         row = layout.row(align=True)
         row.scale_y = 1.5
@@ -88,16 +88,19 @@ class TML_PT_MainPanel(Panel):
             if tool_props.recursive_search:
                 row.prop(tool_props, "recursion_depth", text="Depth")
 
-    def _draw_one_click_setup(self, layout):
+    def _draw_one_click_setup(self, layout, tool_props):
         """Botão de configuração rápida em destaque."""
 
         col = layout.column(align=True)
         col.scale_y = 1.6
         col.operator(
-            general_operators.TML_OT_OneClickSetup.bl_idname,
+            operators.TML_OT_OneClickSetup.bl_idname,
             text="One-Click Setup",
             icon='FILE_FOLDER',
         )
+        row = layout.row(align=True)
+        row.prop(tool_props, "add_pom", text="Setup POM")
+        row.prop(tool_props, "use_principled_bsdf", text="Use Principled")
 
 
     def _draw_utility_panel(self, layout, tool_props, target_tree, context):
@@ -115,10 +118,10 @@ class TML_PT_MainPanel(Panel):
             has_active_node = context.active_node is not None
 
             col = box.column(align=True)
-            col.operator(general_operators.TML_OT_ConnectGroups.bl_idname, text="Connect Selected Nodes", icon='LINKED')
+            col.operator(operators.TML_OT_ConnectGroups.bl_idname, text="Connect Selected Nodes", icon='LINKED')
             col.enabled = can_operate and is_group_mode and has_active_node
-            col.operator(general_operators.TML_OT_ResetGroupInputs.bl_idname, text="Reset Group Inputs", icon='RECOVER_LAST')
-            col.operator(general_operators.TML_OT_UpdateNodeGroup.bl_idname, text="Update Node Group", icon='FILE_REFRESH')
+            col.operator(operators.TML_OT_ResetGroupInputs.bl_idname, text="Reset Group Inputs", icon='RECOVER_LAST')
+            col.operator(operators.TML_OT_UpdateNodeGroup.bl_idname, text="Update Node Group", icon='FILE_REFRESH')
 
             col = box.column(align=True)
             col.label(text="Texture Optimization:", icon='TEXTURE')
@@ -129,8 +132,9 @@ class TML_PT_MainPanel(Panel):
 
             row.separator()
             col = box.column(align=True)
-            col.operator(general_operators.TML_OT_ConvertPrincipledToKTools.bl_idname, text="Convert BSDF To Node Group", icon='NODETREE')
-            col.operator(general_operators.TML_OT_ConvertImagesToLoader.bl_idname, text="Convert Images to Image Loader", icon='NODETREE')
+            col.operator(operators.TML_OT_ConvertPrincipledToKTools.bl_idname, text="Convert BSDF To Node Group", icon='NODETREE')
+            col.operator(operators.TML_OT_ConvertKToolsToPrincipled.bl_idname, text="Convert Node Group To Principled", icon='SHADING_RENDERED')
+            col.operator(operators.TML_OT_ConvertImagesToLoader.bl_idname, text="Convert Images to Image Loader", icon='NODETREE')
 
 
     def _draw_node_tools(self, layout, mat, tool_props):
@@ -150,13 +154,13 @@ class TML_PT_MainPanel(Panel):
             row = box.row(align=True)
             row.enabled = add_enabled
             row.scale_y = 1.5
-            row.operator(general_operators.TML_OT_AddMappingNode.bl_idname,     text="Mapping", icon='DRIVER_TRANSFORM')
-            row.operator(general_operators.TML_OT_AddMapLoaderNode.bl_idname,  text="Loader",  icon='IMAGE_DATA')
-            row.operator(general_operators.TML_OT_AddBsdfNode.bl_idname,        text="BSDF",    icon='MATERIAL')
+            row.operator(operators.TML_OT_AddMappingNode.bl_idname,     text="Mapping", icon='DRIVER_TRANSFORM')
+            row.operator(operators.TML_OT_AddMapLoaderNode.bl_idname,  text="Loader",  icon='IMAGE_DATA')
+            row.operator(operators.TML_OT_AddBsdfNode.bl_idname,        text="BSDF",    icon='MATERIAL')
             
             row = box.row(align=True)
-            row.operator(general_operators.TML_OT_AddAdvTrans.bl_idname,        text="Adv. Transparency", icon='IMAGE_ALPHA')
-            row.operator(general_operators.TML_OT_AddAdvNoise.bl_idname,        text="Adv. Noise", icon='MOD_NOISE')
+            row.operator(operators.TML_OT_AddAdvTrans.bl_idname,        text="Adv. Transparency", icon='IMAGE_ALPHA')
+            row.operator(operators.TML_OT_AddAdvNoise.bl_idname,        text="Adv. Noise", icon='MOD_NOISE')
 
 
     def _draw_no_target_warning(self, layout, tool_props, mat):
@@ -192,8 +196,8 @@ class TML_PT_MainPanel(Panel):
         # Botões principais
         row = box.row(align=True)
         row.scale_y = 1.2
-        row.operator(general_operators.TML_OT_LoadTextureSet.bl_idname, text="Load Texture Set", icon='FILEBROWSER')
-        row.operator(general_operators.TML_OT_CleanImageNodes.bl_idname, text="", icon='TRASH')
+        row.operator(operators.TML_OT_LoadTextureSet.bl_idname, text="Load Texture Set", icon='FILEBROWSER')
+        row.operator(operators.TML_OT_CleanImageNodes.bl_idname, text="", icon='TRASH')
 
         # Painel de configurações recolhível
         icon = 'DOWNARROW_HLT' if tool_props.global_config_exp else 'RIGHTARROW'
@@ -215,11 +219,11 @@ class TML_PT_MainPanel(Panel):
         row = box.row(align=True)
         sub = row.row(align=True)
         sub.enabled = can_operate and is_group_mode
-        sub.operator(general_operators.TML_OT_GetBatchSettings.bl_idname, text="Get Settings", icon='EYEDROPPER')
+        sub.operator(operators.TML_OT_GetBatchSettings.bl_idname, text="Get Settings", icon='EYEDROPPER')
 
         sub2 = row.row(align=True)
         sub2.enabled = can_operate
-        sub2.operator(general_operators.TML_OT_ApplyBatchSettings.bl_idname, text="Apply", icon='CHECKMARK')
+        sub2.operator(operators.TML_OT_ApplyBatchSettings.bl_idname, text="Apply", icon='CHECKMARK')
 
         # Propriedades de amostragem
         col = box.column(align=True)

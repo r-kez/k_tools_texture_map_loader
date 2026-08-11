@@ -25,6 +25,8 @@ wheels/
 *.bak
 *.bak*
 *.backup
+*.blend1
+*.blend2
 
 # --- IDEs / Editors ---
 .vscode/

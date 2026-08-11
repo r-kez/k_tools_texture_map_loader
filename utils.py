@@ -597,9 +597,26 @@ def apply_auto_rename(material, loader_node, directory, file_list, prefs, kw_map
     new_name = generate_material_name(file_list, directory, kw_map, prefs)
 
     if new_name:
-        material.name = new_name
-        if loader_node and loader_node.node_tree:
-            loader_node.node_tree.name = f"K-Tools: Map Loader.{new_name}"
+        try:
+            material.name = new_name
+        except AttributeError:
+            pass
+            
+        if loader_node and loader_node.node_tree and not loader_node.node_tree.library:
+            try:
+                loader_node.node_tree.name = f"K-Tools: Map Loader.{new_name}"
+            except AttributeError:
+                pass
+
+        # Also rename the POM node group if present
+        if material.use_nodes and material.node_tree:
+            for node in material.node_tree.nodes:
+                if node.type == 'GROUP' and node.node_tree:
+                    if node.node_tree.name.startswith("K-Tools: Parallax Occlusion Mapping") and not node.node_tree.library:
+                        try:
+                            node.node_tree.name = f"K-Tools: Parallax Occlusion Mapping.{new_name}"
+                        except AttributeError:
+                            pass
 
 
 # =============================================================================
@@ -723,8 +740,17 @@ def hot_swap_node_group(old_tree_name, new_tree):
                 node.node_tree = new_tree
                 swap_count += 1
 
-    bpy.data.node_groups.remove(old_tree)
-    new_tree.name = old_tree_name
+    try:
+        if not old_tree.library:
+            bpy.data.node_groups.remove(old_tree)
+    except Exception:
+        pass
+        
+    if not new_tree.library:
+        try:
+            new_tree.name = old_tree_name
+        except AttributeError:
+            pass
 
     return swap_count
 
@@ -887,3 +913,112 @@ def attempt_auto_pack(context, loader_node, prefs, kw_map):
 
     print("ERROR: NumPy packing engine failed to return an image.")
     return False
+
+
+# =============================================================================
+# SECTION 12: DISPLACEMENT TO MAPPING ASSIGNMENT
+# =============================================================================
+
+def get_material_from_context(context):
+    """
+    Safely retrieves the active material from the context.
+    Falls back to space_data.id_user if in a shader node editor.
+    """
+    mat = getattr(context, "material", None)
+    if mat:
+        return mat
+    
+    space = getattr(context, "space_data", None)
+    if space and space.type == 'NODE_EDITOR' and space.tree_type == 'ShaderNodeTree':
+        id_user = space.id_user
+        if id_user and isinstance(id_user, bpy.types.Material):
+            return id_user
+            
+    return None
+
+
+def assign_displacement_to_mapping(context, material, directory, file_list, kw_map, prefs):
+    """
+    Finds a displacement file, loads it, and assigns it to all matching
+    Image Texture nodes inside the 'K-Tools: Parallax Occlusion Mapping' group.
+    Designed to be modular and easy to customize.
+    """
+    # --- CONFIGURATION CONSTANTS (Easy to modify later) ---
+    TARGET_POW_GROUP     = "K-Tools: Parallax Occlusion Mapping"
+    TARGET_IMAGE_NODE    = "Displacement"
+    # ------------------------------------------------------
+
+    if not material or not file_list:
+        return False
+
+    try:
+        # 1. Identify displacement file
+        disp_file = None
+        for f in file_list:
+            file_map_key, _ = get_file_map_info(f.name, kw_map)
+            if file_map_key == "Displacement":
+                disp_file = f
+                break
+
+        if not disp_file:
+            return False
+
+        # 2. Find target Parallax Occlusion Mapping group node
+        pow_node = None
+        if material.use_nodes and material.node_tree:
+            for node in material.node_tree.nodes:
+                if node.type == 'GROUP' and node.node_tree:
+                    if node.node_tree.name.startswith(TARGET_POW_GROUP) or "Parallax Occlusion Mapping" in node.node_tree.name:
+                        pow_node = node
+                        break
+
+        if not pow_node or not pow_node.node_tree:
+            print(f"TML Info: No target '{TARGET_POW_GROUP}' node found in material to assign displacement to.")
+            return False
+
+        # 3. Find Displacement Image nodes inside the Parallax tree recursively
+        disp_nodes = []
+        all_image_nodes = find_image_nodes_recursive(pow_node.node_tree, max_depth=5)
+        for node in all_image_nodes:
+            node_name = node.name.lower()
+            node_label = node.label.lower() if node.label else ""
+            target_lower = TARGET_IMAGE_NODE.lower()
+            if target_lower in node_name or target_lower in node_label:
+                disp_nodes.append(node)
+
+        if not disp_nodes:
+            print(f"TML Info: No '{TARGET_IMAGE_NODE}' image nodes found inside Parallax node tree.")
+            return False
+
+        # 4. Load the image file
+        img_path = os.path.join(directory, disp_file.name)
+        img = bpy.data.images.load(img_path, check_existing=True)
+
+        # 5. Apply settings matching current tool preferences
+        tool_props = context.scene.tml_tool_props
+        for disp_node in disp_nodes:
+            disp_node.image = img
+            disp_node.interpolation = tool_props.interpolation
+            disp_node.projection    = tool_props.projection
+            if disp_node.projection == "BOX":
+                disp_node.projection_blend = tool_props.projection_blend
+            disp_node.extension = tool_props.extension
+
+        # 6. Apply color space (typically utility/Non-Color)
+        _, data_type = get_file_map_info(disp_file.name, kw_map)
+        target_cs = prefs.color_space_color if data_type == "COLOR" else prefs.color_space_utility
+        try:
+            cs_exists = any(
+                cs.identifier == target_cs
+                for cs in img.colorspace_settings.bl_rna.properties["name"].enum_items
+            )
+            if cs_exists:
+                img.colorspace_settings.name = target_cs
+        except Exception:
+            pass
+
+        print(f"TML Info: Successfully loaded and assigned displacement image '{img.name}' to {len(disp_nodes)} Parallax nodes.")
+        return True
+    except Exception as e:
+        print(f"TML Warning: Could not assign displacement to Parallax: {e}")
+        return False

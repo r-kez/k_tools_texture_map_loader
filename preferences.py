@@ -240,7 +240,7 @@ class TML_Preferences(AddonPreferences):
     prefer_packed_map: bpy.props.BoolProperty( # type: ignore
             name="Prefer Packed Map (ORM/ARM)",
             description="If a packed map is selected, automatically ignore individual AO, Roughness, and Metallic files",
-            default=True
+            default=False
         )
 
     # Callback
@@ -373,7 +373,7 @@ class TML_Preferences(AddonPreferences):
         items=[
             ('DISTANCE', "Distance", "Use distance sampling, best for dense volumes with lights far away."),
             ('EQUIANGULAR', "Equiangular", "Use equiangular sampling, best for volumes with low density with light inside or near the volume."),
-            ('MULTIPLE_IMPORTANCE', "Combine distance and equi -angular sampling for volumes where neither method is ideal."),
+            ('MULTIPLE_IMPORTANCE', "Multiple Importance", "Combine distance and equi-angular sampling for volumes where neither method is ideal."),
         ],
         default='MULTIPLE_IMPORTANCE'
     )
@@ -419,258 +419,227 @@ class TML_Preferences(AddonPreferences):
         default=True
     )
 
+    active_tab: EnumProperty( # type: ignore
+        name="Category",
+        description="Select preferences category",
+        items=[
+            ('MAP_TYPES', "Map Types", "Map type keywords and data types", 'IMAGE_RGB', 0),
+            ('LOADING', "Loading", "Loading and packing behavior", 'FILE_IMAGE', 1),
+            ('CONNECTIONS', "Auto Connect", "Auto connection behavior", 'CENTER_ONLY', 2),
+            ('MATERIAL', "Material", "Default material and render engine settings", 'MATERIAL', 3),
+            ('COLOR_SPACE', "Color Space", "Auto color space defaults", 'COLOR', 4),
+            ('RENAMING', "Naming", "Material renaming conventions", 'OUTLINER_OB_FONT', 5),
+            ('SHORTCUTS', "Shortcuts", "Keyboard shortcuts configuration", 'KEYINGSET', 6),
+            ('ASSETS', "Assets", "Asset Browser integration", 'ASSET_MANAGER', 7),
+            ('SUPPORT', "Support", "Documentation and bug reporting", 'HELP', 8),
+        ],
+        default='MAP_TYPES',
+    )
 
-### Panel Toogles
-    show_shortcut_settings: bpy.props.BoolProperty( # type: ignore
-            name="Show Shortcut Settings",
-            description="",
-            default=False
-        )
-    show_asset_integration: bpy.props.BoolProperty( # type: ignore
-            name="Show Map Type List",
-            description="",
-            default=False
-        )
-    show_map_type_list: bpy.props.BoolProperty( # type: ignore
-            name="Show Map Type List",
-            description="",
-            default=False
-        )
-    show_loading_behavior: bpy.props.BoolProperty( # type: ignore
-            name="Show Loading Behavior",
-            description="",
-            default=False
-        )
-    show_material_settings: bpy.props.BoolProperty( # type: ignore
-            name="Show Material Settings",
-            description="",
-            default=False
-        )
-    show_color_space_settings: bpy.props.BoolProperty( # type: ignore
-            name="Show Color Space Settings",
-            description="",
-            default=False
-        )
-    show_naming_conventions: bpy.props.BoolProperty( # type: ignore
-            name="Show Naming Conventions",
-            description="",
-            default=False
-        )
-    show_auto_connection_settings: bpy.props.BoolProperty( # type: ignore
-            name="Show Auto Connect Settings",
-            description="",
-            default=False
-        )
-
-
-    def draw(self, context):
-        layout = self.layout
-
+    def draw_shortcuts(self, layout, context):
         box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_shortcut_settings else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='KEYINGSET')
-        row.prop(self, 'show_shortcut_settings', text="Keyboard Shortcuts", icon=ICON, emboss=False)
+        box.label(text="Keyboard Shortcuts", icon='KEYINGSET')
 
-        if self.show_shortcut_settings:
-            wm = context.window_manager
-            kc = wm.keyconfigs.addon
-            kmi = None
-            
-            if kc:
-                km = kc.keymaps.get("Node Editor")
-                if km:
-                    # Busca o item de atalho pelo ID do nosso operador
-                    for item in km.keymap_items:
-                        if item.idname == "tml.one_click_setup":
-                            kmi = item
-                            break
-            
-            row = box.row()
-            if kmi:
-                # Desenha o atalho nativo
-                row.label(text="One-Click Setup:")
-                row.prop(kmi, "type", text="", full_event=True)
-                # Botão de Reset ao lado, com ícone de recarregar
-                row.operator("tml.register_shortcut", text="", icon='FILE_REFRESH')
-            else:
-                # Se deletado, mostra o botão de restaurar
-                row.label(text="Shortcut not found!", icon='ERROR')
-                row.operator("tml.register_shortcut", text="Restore Default (Alt + T)", icon='ADD')
-
-        ## Asset Manager Integration
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_asset_integration else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='ASSET_MANAGER')
-        row.prop(self, 'show_asset_integration', text="Asset Browser Integration", icon=ICON, emboss=False)
-
-        if self.show_asset_integration:
-            lib_name = "K-Tools Assets"
-            is_registered = is_asset_library_registered(lib_name)
-
-            row = box.row(align=True)
-            if is_registered:
-                row.label(text="Status: Registered", icon='CHECKMARK')
-                row.operator("tml.toggle_asset_library", text="Remove from Asset Browser", icon='X')
-            else:
-                row.label(text="Status: Not Registered", icon='ERROR')
-                row.operator("tml.toggle_asset_library", text="Add to Asset Browser", icon='ADD')
-
-    ## Map Type List
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_map_type_list else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='IMAGE_RGB')
-        row.prop(self, 'show_map_type_list', text="Map List Type", icon=ICON, emboss=False)
-
-        if self.show_map_type_list:
-            row = box.row()
-            split = row.split(factor=0.3)
-            split.label(text="Map Type:")
-            split = split.split(factor=0.6)
-            split.label(text="Keywords:")
-            split.label(text="Data Type:")
-
-            box.template_list(
-                "TML_UL_KeywordList",
-                "",
-                self,
-                "keyword_list",
-                self,
-                "active_keyword_index",
-                rows = 11,
-            )
-
-            col = box.column(align=True)
-            row = col.row(align=True)
-            row.operator(TML_OT_KeywordListAdd.bl_idname, icon='ADD', text="Add")
-            row.operator(TML_OT_KeywordListRemove.bl_idname, icon='REMOVE', text="Remove")
-            row.scale_x = 0.5
-            row.operator(TML_OT_KeywordListRestore.bl_idname, icon='RECOVER_LAST', text="Restore Defaults")
-
-        ## Loading Behavior
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_loading_behavior else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='FILE_IMAGE')
-        row.prop(self, 'show_loading_behavior', text="Loading Behavior", icon=ICON, emboss=False)
-
-        if self.show_loading_behavior:
-            row = box.row(align=False)
-            
-            # Coluna esquerda: prefer_packed_map
-            col_left = row.column()
-            col_left.prop(self, "prefer_packed_map")
-            
-            # Coluna direita: Auto-Pack Generation
-            col_right = row.column()
-            col_right.label(text="Auto-Pack Generation", icon='MOD_BUILD')
-            col_right.prop(self, "pack_on_load")
-            
-            # Sub-coluna dentro da direita, ativa só se pack_on_load estiver ligado
-            sub = col_right.column()
-            sub.active = self.pack_on_load
-            sub.prop(self, "save_packed_to_disk")
-            sub.prop(self, "pack_to_blend")
-
-        ## Auto Connection Behavior
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_auto_connection_settings else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='CENTER_ONLY')
-        row.prop(self, 'show_auto_connection_settings', text="Auto Connection Behavior", icon=ICON, emboss=False)
-
-        if self.show_auto_connection_settings:
-            col = box.column()
-            col.prop(self, 'auto_connect_volume')
-            col.prop(self, 'auto_connect_displacement')
-            col.prop(self, 'auto_connect_thickness')
-
-        ## Material Settings
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_material_settings else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='MATERIAL')
-        row.prop(self, 'show_material_settings', text="Material Settings", icon=ICON, emboss=False)
-
-        if self.show_material_settings:
-            box.prop(self, 'auto_apply_settings', emboss=True)
-
-            col = box.column()
-            row = col.row(align=True)
-            row.prop(self, 'show_per_engine_settings', emboss=True, expand=True)
-            col.active = self.auto_apply_settings
-            col.separator()
-
-            if self.show_per_engine_settings == 'EEVEE':
-                col.prop(self, 'default_disp_method', icon='MOD_DISPLACE', emboss=True)
-                row = col.row()
-                row.label(text='Displacement Max Distance:')
-                row.prop(self, 'displacement_max_distance', text='')
-                col.prop(self, 'use_transparent_shadows', emboss=True)
-                col.prop(self, 'default_render_method', icon='RENDER_STILL', emboss=True)
-                col.prop(self, 'use_backface_culling', emboss=True)
-                col.prop(self, 'use_backface_culling_shadow', emboss=True)
-                col.prop(self, 'use_backface_culling_light_probe', emboss=True)
-                col.prop(self, 'use_raytraced_transmission', emboss=True)
-                col.prop(self, 'thickness_mode', emboss=True)
-                col.prop(self, 'volume_intersection_method', emboss=True)
-
-            else:
-                col.prop(self, 'default_disp_method', icon='MOD_DISPLACE', emboss=True)
-                col.prop(self, 'emission_sampling', emboss=True)
-                col.prop(self, 'use_transparent_shadows', emboss=True)
-                col.prop(self, 'bump_map_correction', emboss=True)
-                col.prop(self, 'volume_sampling', emboss=True)
-                col.prop(self, 'volume_interpolation', emboss=True)
-
-
-        ## Color Space
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_color_space_settings else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='COLOR')
-        row.prop(self, 'show_color_space_settings', text="Auto Color Space Settings", icon=ICON, emboss=False)
-
-        if self.show_color_space_settings:
-            row = box.row()
-            row.prop(self, "color_space_color")
-            row = box.row()
-            row.prop(self, "color_space_utility")
-
-        box = layout.box()
-        ICON = 'DOWNARROW_HLT' if self.show_naming_conventions else 'RIGHTARROW'
-        row = box.row(align=True)
-        row.alignment = 'LEFT'
-        row.label(text="", icon='OUTLINER_OB_FONT')
-        row.prop(self, 'show_naming_conventions', text="Naming Conventions", icon=ICON, emboss=False)
-
-        if self.show_naming_conventions:
-            box.prop(self, "auto_rename")
-            if self.auto_rename:
-                col = box.column(align=True)
-                col.prop(self, "use_folder_name")
-                col.prop(self, "sanitize_name")
-                col.prop(self, "name_prefix", text="Prefix")
-                col.prop(self, "name_suffix", text="Suffix")
-
-        box = layout.box()
-        box.label(text="Support and Documentation", icon='INFO')
-        row = box.row()
+        wm = context.window_manager
+        kc = wm.keyconfigs.addon
+        kmi = None
         
+        if kc:
+            km = kc.keymaps.get("Node Editor")
+            if km:
+                for item in km.keymap_items:
+                    if item.idname == "tml.one_click_setup":
+                        kmi = item
+                        break
+        
+        row = box.row()
+        if kmi:
+            row.label(text="One-Click Setup:")
+            row.prop(kmi, "type", text="", full_event=True)
+            row.operator("tml.register_shortcut", text="", icon='FILE_REFRESH')
+        else:
+            row.label(text="Shortcut not found!", icon='ERROR')
+            row.operator("tml.register_shortcut", text="Restore Default (Alt + T)", icon='ADD')
+
+    def draw_assets(self, layout, context):
+        box = layout.box()
+        box.label(text="Asset Browser Integration", icon='ASSET_MANAGER')
+
+        lib_name = "K-Tools Assets"
+        is_registered = is_asset_library_registered(lib_name)
+
+        row = box.row(align=True)
+        if is_registered:
+            row.label(text="Status: Registered", icon='CHECKMARK')
+            row.operator("tml.toggle_asset_library", text="Remove from Asset Browser", icon='X')
+        else:
+            row.label(text="Status: Not Registered", icon='ERROR')
+            row.operator("tml.toggle_asset_library", text="Add to Asset Browser", icon='ADD')
+
+    def draw_map_types(self, layout, context):
+        box = layout.box()
+        box.label(text="Map List Type & Keywords", icon='IMAGE_RGB')
+
+        row = box.row()
+        split = row.split(factor=0.3)
+        split.label(text="Map Type:")
+        split = split.split(factor=0.6)
+        split.label(text="Keywords:")
+        split.label(text="Data Type:")
+
+        box.template_list(
+            "TML_UL_KeywordList",
+            "",
+            self,
+            "keyword_list",
+            self,
+            "active_keyword_index",
+            rows=11,
+        )
+
+        col = box.column(align=True)
+        row = col.row(align=True)
+        row.operator(TML_OT_KeywordListAdd.bl_idname, icon='ADD', text="Add")
+        row.operator(TML_OT_KeywordListRemove.bl_idname, icon='REMOVE', text="Remove")
+        row.scale_x = 0.5
+        row.operator(TML_OT_KeywordListRestore.bl_idname, icon='RECOVER_LAST', text="Restore Defaults")
+
+    def draw_loading(self, layout, context):
+        box = layout.box()
+        box.label(text="Loading Behavior", icon='FILE_IMAGE')
+
+        row = box.row(align=False)
+        col_left = row.column()
+        col_left.prop(self, "prefer_packed_map")
+        
+        col_right = row.column()
+        col_right.label(text="Auto-Pack Generation", icon='MOD_BUILD')
+        col_right.prop(self, "pack_on_load")
+        
+        sub = col_right.column()
+        sub.active = self.pack_on_load
+        sub.prop(self, "save_packed_to_disk")
+        sub.prop(self, "pack_to_blend")
+
+    def draw_connections(self, layout, context):
+        box = layout.box()
+        box.label(text="Auto Connection Behavior", icon='CENTER_ONLY')
+
+        col = box.column()
+        col.prop(self, 'auto_connect_volume')
+        col.prop(self, 'auto_connect_displacement')
+        col.prop(self, 'auto_connect_thickness')
+
+    def draw_materials(self, layout, context):
+        box = layout.box()
+        box.label(text="Default Material Settings", icon='MATERIAL')
+        box.prop(self, 'auto_apply_settings', emboss=True)
+
+        col = box.column()
+        row = col.row(align=True)
+        row.prop(self, 'show_per_engine_settings', emboss=True, expand=True)
+        col.active = self.auto_apply_settings
+        col.separator()
+
+        if self.show_per_engine_settings == 'EEVEE':
+            col.prop(self, 'default_disp_method', icon='MOD_DISPLACE', emboss=True)
+            row = col.row()
+            row.label(text='Displacement Max Distance:')
+            row.prop(self, 'displacement_max_distance', text='')
+            col.prop(self, 'use_transparent_shadows', emboss=True)
+            col.prop(self, 'default_render_method', icon='RENDER_STILL', emboss=True)
+            col.prop(self, 'use_backface_culling', emboss=True)
+            col.prop(self, 'use_backface_culling_shadow', emboss=True)
+            col.prop(self, 'use_backface_culling_light_probe', emboss=True)
+            col.prop(self, 'use_raytraced_transmission', emboss=True)
+            col.prop(self, 'thickness_mode', emboss=True)
+            col.prop(self, 'volume_intersection_method', emboss=True)
+        else:
+            col.prop(self, 'default_disp_method', icon='MOD_DISPLACE', emboss=True)
+            col.prop(self, 'emission_sampling', emboss=True)
+            col.prop(self, 'use_transparent_shadows', emboss=True)
+            col.prop(self, 'bump_map_correction', emboss=True)
+            col.prop(self, 'volume_sampling', emboss=True)
+            col.prop(self, 'volume_interpolation', emboss=True)
+
+    def draw_color_space(self, layout, context):
+        box = layout.box()
+        box.label(text="Auto Color Space Settings", icon='COLOR')
+
+        row = box.row()
+        row.prop(self, "color_space_color")
+        row = box.row()
+        row.prop(self, "color_space_utility")
+
+    def draw_renaming(self, layout, context):
+        box = layout.box()
+        box.label(text="Naming Conventions", icon='OUTLINER_OB_FONT')
+
+        box.prop(self, "auto_rename")
+        if self.auto_rename:
+            col = box.column(align=True)
+            col.prop(self, "use_folder_name")
+            col.prop(self, "sanitize_name")
+            col.prop(self, "name_prefix", text="Prefix")
+            col.prop(self, "name_suffix", text="Suffix")
+
+    def draw_support(self, layout, context):
+        box = layout.box()
+        box.label(text="Support and Documentation", icon='HELP')
+
+        row = box.row()
         op = row.operator("wm.url_open", text="Online Documentation", icon='URL')
         op.url = "https://github.com/r-kez/k_tools_texture_map_loader/wiki"
 
         op = row.operator("wm.url_open", text="Report a Bug", icon='URL')
         op.url = "https://github.com/r-kez/k_tools_texture_map_loader/issues"
+
+    def draw(self, context):
+        layout = self.layout
+
+        tabs_row1 = [
+            ('MAP_TYPES', "Map Types", 'IMAGE_RGB'),
+            ('LOADING', "Loading", 'FILE_IMAGE'),
+            ('CONNECTIONS', "Auto Connect", 'CENTER_ONLY'),
+            ('MATERIAL', "Material", 'MATERIAL'),
+            ('COLOR_SPACE', "Color Space", 'COLOR'),
+        ]
+        tabs_row2 = [
+            ('RENAMING', "Naming", 'OUTLINER_OB_FONT'),
+            ('SHORTCUTS', "Shortcuts", 'KEYINGSET'),
+            ('ASSETS', "Assets", 'ASSET_MANAGER'),
+            ('SUPPORT', "Support", 'HELP'),
+        ]
+
+        col = layout.column(align=True)
+        row1 = col.row(align=True)
+        for tab_id, name, icon in tabs_row1:
+            row1.prop_enum(self, "active_tab", tab_id, text=name, icon=icon)
+
+        row2 = col.row(align=True)
+        for tab_id, name, icon in tabs_row2:
+            row2.prop_enum(self, "active_tab", tab_id, text=name, icon=icon)
+
+        layout.separator()
+
+        if self.active_tab == 'MAP_TYPES':
+            self.draw_map_types(layout, context)
+        elif self.active_tab == 'LOADING':
+            self.draw_loading(layout, context)
+        elif self.active_tab == 'CONNECTIONS':
+            self.draw_connections(layout, context)
+        elif self.active_tab == 'MATERIAL':
+            self.draw_materials(layout, context)
+        elif self.active_tab == 'COLOR_SPACE':
+            self.draw_color_space(layout, context)
+        elif self.active_tab == 'RENAMING':
+            self.draw_renaming(layout, context)
+        elif self.active_tab == 'SHORTCUTS':
+            self.draw_shortcuts(layout, context)
+        elif self.active_tab == 'ASSETS':
+            self.draw_assets(layout, context)
+        elif self.active_tab == 'SUPPORT':
+            self.draw_support(layout, context)
 
 
 classes = (

@@ -66,5 +66,5 @@ Located in the **Map Loader** section:
 
 ---
 
-[⬅️ Back to Wiki Index](README.md) | [Preferences Guide ➡️](Preferences.md)
+[Back to Wiki Index](README.md) | [Preferences Guide](Preferences.md)
 

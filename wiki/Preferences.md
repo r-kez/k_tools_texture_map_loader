@@ -9,7 +9,7 @@ To access the preferences in Blender:
 
 ---
 
-## 📑 Preferences Navigation Tabs
+## Preferences Navigation Tabs
 
 The preferences are divided into 9 dedicated tabs:
 
@@ -153,5 +153,5 @@ Quick access to external resources:
 
 ---
 
-[⬅️ Back to Wiki Index](README.md) | [Workflows & Features Guide ➡️](Workflows.md)
+[Back to Wiki Index](README.md) | [Workflows & Features Guide](Workflows.md)
 

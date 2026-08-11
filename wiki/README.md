@@ -4,7 +4,7 @@ Welcome to the official documentation for **K-Tools: Texture Map Loader** for Bl
 
 ---
 
-## 📚 Documentation Index
+## Documentation Index
 
 1. [Preferences & Configuration](Preferences.md)
    * Full breakdown of all 9 Preferences tabs: Map Types, Loading & Packing, Auto Connect, Material Settings, Color Spaces, Naming Rules, Shortcuts, Asset Browser, and Support.
@@ -18,7 +18,7 @@ Welcome to the official documentation for **K-Tools: Texture Map Loader** for Bl
 
 ---
 
-## ⚡ Quick Navigation
+## Quick Navigation
 
 * **Project Readme:** [README.md](../README.md)
 * **Preferences Reference:** [Preferences.md](Preferences.md)

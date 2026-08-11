@@ -6,7 +6,7 @@ Streamline your shading workflow: load texture sets, assign color spaces, pack O
 
 ---
 
-## ⚡ Quick Start
+## Quick Start
 
 1. Open the **Shader Editor** and press `N` to open the sidebar.
 2. Go to the **K-Tools** tab.
@@ -15,36 +15,36 @@ Streamline your shading workflow: load texture sets, assign color spaces, pack O
 
 ---
 
-## ✨ Key Features
+## Key Features
 
-### 🚀 One-Click Material Setup
+### One-Click Material Setup
 * Automatically builds the entire node tree: **Mapping Control ➔ Texture Loader ➔ Shader ➔ Material Output**.
 * Choose between **Blender Native Principled BSDF** (ideal for glTF / FBX / Unreal / Unity game-engine exports) or the pre-configured **K-Tools BSDF**.
 * Optional **Parallax Occlusion Mapping (POM)** setup toggle.
 
-### 🧠 Smart Map Detection & Auto Color Space
+### Smart Map Detection & Auto Color Space
 * Intelligently assigns loaded textures to matching slots (`Base Color`, `Roughness`, `Metallic`, `Normal`, `Height/Displacement`, `Alpha`, `Emission`, `AO`, etc.).
 * Sets the correct Color Space automatically (`sRGB` for color data, `Non-Color` / `Raw` for data maps).
 * Fully customizable keyword naming conventions in Addon Preferences.
 
-### 📦 ORM Texture Packing & Optimization
+### ORM Texture Packing & Optimization
 * **Pack to ORM:** Combine Ambient Occlusion (R), Roughness (G), and Metallic (B) into a single packed image in real time to save VRAM.
 * **Disk ORM Converter:** Batch-pack ORM texture files directly on disk.
 * Smart UI indicators show which channels are loaded or driven by packed maps.
 
-### 🔄 Material Converters & Utilities
+### Material Converters & Utilities
 * **Bidirectional Shader Conversion:** Convert between **Principled BSDF** and **K-Tools BSDF** with preserved connections.
 * **Convert Images to Loader:** Package loose texture image nodes into a clean K-Tools Loader group.
 * **Connect Selected Nodes:** Smart auto-link between selected group sockets.
 * **Reset & Update Group Inputs:** Refresh node groups to match updated templates.
 
-### ⚙️ Batch Texture Settings
+### Batch Texture Settings
 * Change **Interpolation** (*Linear, Cubic, Closest, Smart*), **Projection** (*Flat, Box with Blend/Triplanar, Tube, Sphere*), and **Extension** (*Repeat, Extend, Clip*) across all textures in the tree simultaneously.
 * **Get Settings (Eyedropper):** Sample settings from existing nodes with one click.
 
 ---
 
-## 📂 UI Overview
+## UI Overview
 
 | Section | Description |
 |---|---|
@@ -64,11 +64,12 @@ For a full explanation of every preference setting and option, check the [Prefer
 
 ---
 
-## 📖 Wiki & Documentation
+## Wiki & Documentation
 
-Explore the complete guides in the `wiki/` directory:
+Explore the complete guides and version history:
 * [Preferences Guide](wiki/Preferences.md) — Detailed breakdown of all 9 Preferences tabs.
 * [Workflows & Core Features](wiki/Workflows.md) — One-Click Setup, Principled vs K-Tools BSDF, ORM Packing, and conversions.
+* [Release Notes & Changelog](release_notes/README.md) — Version history and release notes.
 
 ---
 

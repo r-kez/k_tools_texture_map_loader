@@ -38,8 +38,17 @@ def get_addon_preferences(context):
     try:
         return context.preferences.addons[__package__].preferences
     except (KeyError, AttributeError):
-        print(f"Error: Could not find addon preferences for {__package__}")
-        return None
+        pass
+
+    # Try searching for a key ending in the package name (e.g. bl_ext.user_default.k_tools_texture_map_loader)
+    if __package__:
+        pkg_suffix = __package__.split('.')[-1]
+        for key, addon in context.preferences.addons.items():
+            if key.endswith(pkg_suffix):
+                return addon.preferences
+
+    print(f"Error: Could not find addon preferences for {__package__}")
+    return None
 
 
 def build_keyword_map(prefs):
@@ -94,13 +103,118 @@ def get_active_group_node(context):
     Checks whether the currently active node is a group node.
     Returns the group node if it is, otherwise None.
     """
-    if not context or not hasattr(context, "active_node"):
+    if not context:
         return None
 
-    active_node = context.active_node
+    active_node = getattr(context, "active_node", None)
+    if not active_node:
+        space = getattr(context, "space_data", None)
+        if space and space.type == "NODE_EDITOR" and space.edit_tree:
+            active_node = space.edit_tree.nodes.active
+        else:
+            mat = get_material_from_context(context)
+            if mat and getattr(mat, "node_tree", None):
+                active_node = mat.node_tree.nodes.active
 
     if active_node and active_node.type == "GROUP" and active_node.node_tree:
         return active_node
+
+    return None
+
+
+def is_map_loader_node(node):
+    """
+    Checks if a node is a K-Tools Map Loader group node.
+    Robustly identifies it by node tree name, node name, label,
+    or distinctive socket signatures (e.g. 'Use Packed Texture').
+    """
+    if not node or getattr(node, "type", None) != 'GROUP' or not getattr(node, "node_tree", None):
+        return False
+
+    tree = node.node_tree
+    tree_name = (tree.name or "").lower()
+    node_name = (node.name or "").lower()
+    node_label = (getattr(node, "label", "") or "").lower()
+
+    # 1. Check for 'loader' in name, tree name, or label
+    for term in ("loader", "map loader", "maps loader"):
+        if term in tree_name or term in node_name or term in node_label:
+            return True
+
+    # 2. Check for unique K-Tools Map Loader socket signature:
+    # 'Use Packed Texture' is uniquely present in K-Tools Map Loader node groups
+    for s in getattr(node, "inputs", []):
+        s_name = s.name.lower()
+        if "use packed" in s_name or "packed texture" in s_name:
+            return True
+
+    if hasattr(tree, "inputs"):
+        for s in tree.inputs:
+            s_name = s.name.lower()
+            if "use packed" in s_name or "packed texture" in s_name:
+                return True
+
+    # 3. Check for typical output sockets (Base Color + Roughness/Metallic)
+    out_names = {s.name.lower() for s in getattr(node, "outputs", [])}
+    if "base color" in out_names and ("roughness" in out_names or "metallic" in out_names):
+        in_names = {s.name.lower() for s in getattr(node, "inputs", [])}
+        if "vector" in in_names or "mapping" in in_names or any(n.type == 'TEX_IMAGE' for n in tree.nodes):
+            return True
+
+    return False
+
+
+def find_map_loader_node(target):
+    """
+    Finds a K-Tools Map Loader node in a context, Material, or NodeTree.
+    Searches in priority order:
+      1. Active node (if it's a Map Loader)
+      2. Any selected node that is a Map Loader
+      3. Any node in the tree that is a Map Loader
+    Returns the ShaderNodeGroup node or None.
+    """
+    if not target:
+        return None
+
+    # Handle context object
+    if hasattr(target, "space_data") or hasattr(target, "material"):
+        active_group = get_active_group_node(target)
+        if active_group and is_map_loader_node(active_group):
+            return active_group
+
+        sel_nodes = getattr(target, "selected_nodes", []) or []
+        for n in sel_nodes:
+            if is_map_loader_node(n):
+                return n
+
+        space = getattr(target, "space_data", None)
+        tree = getattr(space, "edit_tree", None) or getattr(space, "node_tree", None)
+        if not tree:
+            mat = get_material_from_context(target)
+            tree = getattr(mat, "node_tree", None) if mat else None
+        target = tree
+
+    # Handle Material object
+    if hasattr(target, "node_tree"):
+        target = target.node_tree
+
+    if not target or not hasattr(target, "nodes"):
+        return None
+
+    # 1. Check active node in tree
+    active_in_tree = getattr(target.nodes, "active", None)
+    if active_in_tree and is_map_loader_node(active_in_tree):
+        return active_in_tree
+
+    # 2. Check selected nodes in tree
+    for n in target.nodes:
+        if getattr(n, "select", False) and is_map_loader_node(n):
+            return n
+
+    # 3. Check any Map Loader node in tree
+    for n in target.nodes:
+        if is_map_loader_node(n):
+            return n
 
     return None
 
@@ -113,27 +227,73 @@ def get_target_node_tree(context):
     Returns:
         NodeTree | None: The target tree, or None if unavailable.
     """
-    if not context or not hasattr(context, "scene") or not hasattr(context, "space_data"):
+    if not context or not hasattr(context, "scene"):
         return None
 
     tool_props = context.scene.tml_tool_props
-    space = context.space_data
+    space = getattr(context, "space_data", None)
 
-    if space.type != "NODE_EDITOR" or space.tree_type != "ShaderNodeTree":
-        return None
+    material_tree = None
+    if space and space.type == "NODE_EDITOR" and space.tree_type == "ShaderNodeTree":
+        material_tree = getattr(space, "edit_tree", None) or getattr(space, "node_tree", None)
 
-    material_tree = space.edit_tree
+    if not material_tree:
+        mat = get_material_from_context(context)
+        if mat and mat.use_nodes:
+            material_tree = mat.node_tree
+
     if not material_tree:
         return None
 
-    if tool_props.search_mode == "FULL_MATERIAL":
+    if tool_props.search_mode == "FULL_MATERIAL" and not tool_props.selected_group_only:
         return material_tree
 
-    elif tool_props.search_mode == "ACTIVE_GROUP":
-        active_node = context.active_node
-        if active_node and active_node.type == "GROUP" and active_node.node_tree:
-            return active_node.node_tree
+    # Group mode:
+    # 1. Try active group node
+    active_node = getattr(context, "active_node", None) or material_tree.nodes.active
+    if active_node and active_node.type == "GROUP" and active_node.node_tree:
+        return active_node.node_tree
+
+    # 2. Fallback: Find existing Map Loader in the material
+    loader = find_map_loader_node(material_tree)
+    if loader and loader.node_tree:
+        return loader.node_tree
+
+    return None
+
+
+def get_focused_loader_node(context):
+    """
+    Returns the active node if it is a Map Loader or group node with image textures,
+    or falls back to finding an existing Map Loader in the active material.
+    """
+    if not context:
         return None
+
+    active_node = getattr(context, "active_node", None)
+    if not active_node:
+        space = getattr(context, "space_data", None)
+        if space and space.type == "NODE_EDITOR":
+            active_node = getattr(space, "edit_tree", None) or getattr(space, "node_tree", None)
+            if active_node and hasattr(active_node, "nodes"):
+                active_node = active_node.nodes.active
+        if not active_node:
+            mat = get_material_from_context(context)
+            if mat and getattr(mat, "node_tree", None):
+                active_node = mat.node_tree.nodes.active
+
+    if active_node and active_node.type == "GROUP" and active_node.node_tree:
+        if is_map_loader_node(active_node):
+            return active_node
+        if any(n.type == "TEX_IMAGE" for n in active_node.node_tree.nodes):
+            return active_node
+
+    # Fallback to finding Map Loader in material
+    mat = get_material_from_context(context)
+    if mat and mat.use_nodes:
+        loader = find_map_loader_node(mat)
+        if loader:
+            return loader
 
     return None
 
@@ -355,11 +515,51 @@ def get_node_map_info(node, keyword_map):
     return ("Unknown", "UTILITY")
 
 
+def is_udim_filename(filename):
+    """
+    Checks if a filename contains a standard UDIM tile number (1001-1999).
+    Matches patterns like 'texture_1001.png', 'diffuse.1002.exr', 'nor_1011_v01.png'.
+    Note: 1000 is not a valid UDIM tile (UDIM starts at 1001).
+
+    Returns:
+        bool
+    """
+    return get_udim_tile_number(filename) is not None
+
+
+def get_udim_tile_number(filename):
+    """
+    Extracts the integer UDIM tile number (1001-1999) from filename, or None.
+    Prioritizes tokens closer to the end of the filename (e.g. 'Asset_1024_Diff_1001.png' -> 1001).
+    """
+    name_only = os.path.splitext(filename)[0]
+    parts = re.split(r"[\._ -]", name_only)
+    for part in reversed(parts):
+        if re.fullmatch(r"1\d{3}", part):
+            try:
+                val = int(part)
+                if 1001 <= val <= 1999:
+                    return val
+            except ValueError:
+                pass
+    return None
+
+
+def get_udim_base_name(filename):
+    """
+    Returns the filename without the UDIM tile token and extension,
+    useful for grouping UDIM sequences when map type is Unknown.
+    """
+    name_only = os.path.splitext(filename)[0]
+    return re.sub(r"[._ -]1\d{3}(?=[._ -]|$)", "", name_only)
+
+
 def get_file_map_info(filename, keyword_map):
     """
     Determines the map type and data type for a file by matching
     its name parts against the keyword map.
     Parts are read in reverse to prioritize suffixes.
+    Tokens that are UDIM tile numbers (e.g., '1001') are ignored during matching.
 
     Returns:
         tuple[str, str]: (map_type, data_type)
@@ -367,6 +567,8 @@ def get_file_map_info(filename, keyword_map):
     name_only = os.path.splitext(filename)[0]
     parts = re.split(r"[\._ -]", name_only.lower())
     for part in reversed(parts):
+        if re.fullmatch(r"1\d{3}", part):
+            continue
         if part in keyword_map:
             return keyword_map[part]
     return ("Unknown", "UTILITY")
@@ -379,7 +581,7 @@ def get_file_map_info(filename, keyword_map):
 def load_texture_files(context, target_tree, directory, file_list):
     """
     Loads image files from a directory into matching Image Texture nodes
-    inside the target node tree.
+    inside the target node tree. Supports auto-detecting UDIM tiles (setting source='TILED').
 
     Returns:
         tuple[int, list[str], bool]:
@@ -395,6 +597,8 @@ def load_texture_files(context, target_tree, directory, file_list):
     skipped_files = []
     packed_loaded = False
 
+    auto_udim = getattr(prefs, "auto_detect_udim", True)
+
     # Build a fast lookup from map key -> existing node
     internal_node_map = {}
     for node in target_tree.nodes:
@@ -402,6 +606,11 @@ def load_texture_files(context, target_tree, directory, file_list):
             map_key, _ = get_node_map_info(node, kw_map)
             if map_key != "Unknown":
                 internal_node_map[map_key] = node
+
+    has_real_udim = any(
+        is_udim_filename(f.name) and get_udim_tile_number(f.name) != 1024
+        for f in file_list
+    )
 
     for f in file_list:
         file_map_key, data_type = get_file_map_info(f.name, kw_map)
@@ -419,6 +628,16 @@ def load_texture_files(context, target_tree, directory, file_list):
             img         = bpy.data.images.load(img_path, check_existing=True)
             target_node.image = img
 
+            # Auto detect UDIM and switch to TILED
+            if auto_udim and is_udim_filename(f.name):
+                tile_num = get_udim_tile_number(f.name)
+                # Avoid switching to TILED if 1024 is resolution and no 1001-like tile is present
+                if tile_num != 1024 or has_real_udim:
+                    try:
+                        img.source = 'TILED'
+                    except Exception as e:
+                        print(f"TML Warning: Could not set image.source to 'TILED' on {img.name}: {e}")
+
             if file_map_key == "Packed":
                 packed_loaded = True
 
@@ -430,7 +649,10 @@ def load_texture_files(context, target_tree, directory, file_list):
             target_node.extension = tool_props.extension
 
             # Apply color space
-            target_cs = prefs.color_space_color if data_type == "COLOR" else prefs.color_space_utility
+            if prefs:
+                target_cs = prefs.color_space_color if data_type == "COLOR" else prefs.color_space_utility
+            else:
+                target_cs = "sRGB" if data_type == "COLOR" else "Non-Color"
             try:
                 cs_exists = any(
                     cs.identifier == target_cs
@@ -454,6 +676,8 @@ def filter_redundant_maps(file_list, kw_map, prefs):
 
     - If 'Prefer Packed' is ON: keeps the Packed map and drops individual maps.
     - If 'Prefer Packed' is OFF: keeps individual maps and drops the Packed map.
+    - For UDIM sequences: keeps only the base tile (smallest tile number, usually 1001)
+      per map type, since Blender's UDIM (TILED) loader loads all tiles automatically.
 
     Returns:
         list: Filtered file list.
@@ -473,14 +697,43 @@ def filter_redundant_maps(file_list, kw_map, prefs):
         else:
             other_files.append(f)
 
-    # No conflict: return everything as-is
-    if not packed_files or not singular_files:
-        return list(file_list)
-
-    if prefs and prefs.prefer_packed_map:
-        return packed_files + other_files
+    if prefs and prefs.prefer_packed_map and packed_files and singular_files:
+        chosen_list = packed_files + other_files
+    elif not (prefs and prefs.prefer_packed_map) and packed_files and singular_files:
+        chosen_list = singular_files + other_files
     else:
-        return singular_files + other_files
+        chosen_list = list(file_list)
+
+    # Filter duplicate UDIM tiles per map_key (keep lowest tile number)
+    auto_udim = getattr(prefs, "auto_detect_udim", True) if prefs else True
+    if auto_udim:
+        has_real_udim = any(
+            is_udim_filename(f.name) and get_udim_tile_number(f.name) != 1024
+            for f in chosen_list
+        )
+
+        udim_by_map = {}
+        non_udim_files = []
+        for f in chosen_list:
+            tile_num = get_udim_tile_number(f.name)
+            # If 1024 is resolution and no 1001-like tile is present, keep as regular file
+            if tile_num == 1024 and not has_real_udim:
+                non_udim_files.append(f)
+                continue
+
+            if tile_num is not None:
+                m_key, _ = get_file_map_info(f.name, kw_map)
+                group_key = m_key if m_key != "Unknown" else get_udim_base_name(f.name)
+                if group_key not in udim_by_map:
+                    udim_by_map[group_key] = (tile_num, f)
+                else:
+                    if tile_num < udim_by_map[group_key][0]:
+                        udim_by_map[group_key] = (tile_num, f)
+            else:
+                non_udim_files.append(f)
+        return [f for _, f in udim_by_map.values()] + non_udim_files
+
+    return chosen_list
 
 
 def has_internal_image(group_tree, map_key, kw_map):
@@ -803,7 +1056,8 @@ def generate_packed_map(ao_img, rough_img, metal_img, output_name="Packed_Map", 
     new_img.colorspace_settings.name = "Non-Color"
     new_img.pixels.foreach_set(packed_pixels.ravel())
     new_img.update()
-    new_img.gl_load()
+    if not bpy.app.background:
+        new_img.gl_load()
 
     saved_to_disk = False
 
@@ -922,11 +1176,16 @@ def attempt_auto_pack(context, loader_node, prefs, kw_map):
 def get_material_from_context(context):
     """
     Safely retrieves the active material from the context.
-    Falls back to space_data.id_user if in a shader node editor.
+    Falls back to space_data.id_user if in a shader node editor,
+    or context.active_object.active_material.
     """
     mat = getattr(context, "material", None)
     if mat:
         return mat
+
+    obj = getattr(context, "active_object", None)
+    if obj and getattr(obj, "active_material", None):
+        return obj.active_material
     
     space = getattr(context, "space_data", None)
     if space and space.type == 'NODE_EDITOR' and space.tree_type == 'ShaderNodeTree':

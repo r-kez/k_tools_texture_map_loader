@@ -3,6 +3,7 @@ from mathutils import Vector
 from bpy.props import StringProperty, BoolProperty
 from bpy.types import Operator
 from .. import assets
+from .. import utils
 
 # --- Variáveis Globais para Rastrear Posição ---
 last_added_node_location = None
@@ -134,3 +135,34 @@ class TML_OT_AddParallaxNode(TML_OT_AddAssetGroupBase):
     bl_label = "Add Parallax Node"
     group_name_to_add: StringProperty(default=assets.PARALLAX_GROUP_NAME) # type: ignore
     append_unique: BoolProperty(default=True) # type: ignore
+
+
+class TML_OT_SelectMapLoader(Operator):
+    """Select and focus the Map Loader node in the Shader Editor"""
+    bl_idname = "tml.select_map_loader"
+    bl_label = "Select Map Loader"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        mat = utils.get_material_from_context(context)
+        return bool(mat and mat.use_nodes and utils.find_map_loader_node(mat))
+
+    def execute(self, context):
+        mat = utils.get_material_from_context(context)
+        if not mat or not mat.use_nodes:
+            self.report({'WARNING'}, "No active material with nodes found.")
+            return {'CANCELLED'}
+
+        loader = utils.find_map_loader_node(mat)
+        if not loader:
+            self.report({'WARNING'}, "No Map Loader node found in this material.")
+            return {'CANCELLED'}
+
+        for n in mat.node_tree.nodes:
+            n.select = False
+        loader.select = True
+        mat.node_tree.nodes.active = loader
+        self.report({'INFO'}, f"Selected Map Loader: {loader.name}")
+        return {'FINISHED'}
+

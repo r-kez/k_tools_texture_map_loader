@@ -4,6 +4,7 @@ from .op_texture_loading import (
     TML_OT_OneClickSetup,
     TML_OT_CleanImageNodes,
     TML_OT_ImageListInfo,
+    TML_OT_ReloadMaterialTextures,
 )
 from .op_node_insertion import (
     TML_OT_AddAssetGroupBase,
@@ -13,6 +14,7 @@ from .op_node_insertion import (
     TML_OT_AddAdvTrans,
     TML_OT_AddAdvNoise,
     TML_OT_AddParallaxNode,
+    TML_OT_SelectMapLoader,
 )
 from .op_node_connections import (
     TML_OT_ConnectGroups,
@@ -32,6 +34,7 @@ from .op_batch_settings import (
 from .op_system_integration import (
     TML_OT_ToggleAssetLibrary,
     TML_OT_RegisterShortcut,
+    TML_OT_RegisterReloadShortcut,
     TML_OT_PackTextures,
 )
 from .op_orm_packing import (
@@ -45,6 +48,7 @@ classes = (
     TML_OT_OneClickSetup,
     TML_OT_CleanImageNodes,
     TML_OT_ImageListInfo,
+    TML_OT_ReloadMaterialTextures,
     TML_OT_AddAssetGroupBase,
     TML_OT_AddMappingNode,
     TML_OT_AddMapLoaderNode,
@@ -52,6 +56,7 @@ classes = (
     TML_OT_AddAdvTrans,
     TML_OT_AddAdvNoise,
     TML_OT_AddParallaxNode,
+    TML_OT_SelectMapLoader,
     TML_OT_ConnectGroups,
     TML_OT_ResetGroupInputs,
     TML_OT_UpdateNodeGroup,
@@ -63,6 +68,7 @@ classes = (
     TML_OT_ApplyMaterialSettings,
     TML_OT_ToggleAssetLibrary,
     TML_OT_RegisterShortcut,
+    TML_OT_RegisterReloadShortcut,
     TML_OT_PackTextures,
     TML_OT_AutoFindORMFiles,
     TML_OT_ConvertORMDisk,

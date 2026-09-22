@@ -243,6 +243,12 @@ class TML_Preferences(AddonPreferences):
             default=False
         )
 
+    auto_detect_udim: bpy.props.BoolProperty( # type: ignore
+        name="Auto Detect UDIM",
+        description="Automatically detect UDIM tile patterns (e.g. 1001) and set image source to UDIM Tiles",
+        default=True
+    )
+
     # Callback
     def update_pack_on_load(self, context):
         if self.pack_on_load:
@@ -458,8 +464,24 @@ class TML_Preferences(AddonPreferences):
             row.prop(kmi, "type", text="", full_event=True)
             row.operator("tml.register_shortcut", text="", icon='FILE_REFRESH')
         else:
-            row.label(text="Shortcut not found!", icon='ERROR')
+            row.label(text="One-Click Setup shortcut not found!", icon='ERROR')
             row.operator("tml.register_shortcut", text="Restore Default (Alt + T)", icon='ADD')
+
+        kmi_reload = None
+        if kc and km:
+            for item in km.keymap_items:
+                if item.idname == "tml.reload_material_textures":
+                    kmi_reload = item
+                    break
+
+        row2 = box.row()
+        if kmi_reload:
+            row2.label(text="Reload Textures:")
+            row2.prop(kmi_reload, "type", text="", full_event=True)
+            row2.operator("tml.register_reload_shortcut", text="", icon='FILE_REFRESH')
+        else:
+            row2.label(text="Reload shortcut not found!", icon='ERROR')
+            row2.operator("tml.register_reload_shortcut", text="Restore Default (Alt + R)", icon='ADD')
 
     def draw_assets(self, layout, context):
         box = layout.box()
@@ -511,6 +533,7 @@ class TML_Preferences(AddonPreferences):
         row = box.row(align=False)
         col_left = row.column()
         col_left.prop(self, "prefer_packed_map")
+        col_left.prop(self, "auto_detect_udim")
         
         col_right = row.column()
         col_right.label(text="Auto-Pack Generation", icon='MOD_BUILD')

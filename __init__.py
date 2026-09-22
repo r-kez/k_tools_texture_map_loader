@@ -29,14 +29,19 @@ def register():
     if kc:
         km = kc.keymaps.new(name='Node Editor', space_type='NODE_EDITOR')
         # Tenta criar o atalho inicial
-        kmi = km.keymap_items.new("tml.one_click_setup", 'T', 'PRESS', alt=True)
-        addon_keymaps.append((km, kmi))
+        kmi1 = km.keymap_items.new("tml.one_click_setup", 'T', 'PRESS', alt=True)
+        addon_keymaps.append((km, kmi1))
+        kmi2 = km.keymap_items.new("tml.reload_material_textures", 'R', 'PRESS', alt=True)
+        addon_keymaps.append((km, kmi2))
     
 
 def unregister():
     """Unregisters all addon classes."""
     for km, kmi in addon_keymaps:
-        km.keymap_items.remove(kmi)
+        try:
+            km.keymap_items.remove(kmi)
+        except Exception:
+            pass
     addon_keymaps.clear()
 
     for cls in reversed(classes):

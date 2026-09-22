@@ -32,6 +32,7 @@ class TML_OT_GetBatchSettings(Operator):
             prop_proj = TML_ToolProperties.__annotations__['projection']
             prop_blend = TML_ToolProperties.__annotations__['projection_blend']
             prop_ext = TML_ToolProperties.__annotations__['extension']
+            prop_source = TML_ToolProperties.__annotations__.get('image_source')
         except: 
             self.report({'ERROR'}, "Tool props definition error.")
             return {'CANCELLED'}
@@ -40,22 +41,27 @@ class TML_OT_GetBatchSettings(Operator):
         update_proj = prop_proj.keywords.get('update')
         update_blend = prop_blend.keywords.get('update')
         update_ext = prop_ext.keywords.get('update')
+        update_source = prop_source.keywords.get('update') if prop_source else None
         
         if update_interp: prop_interp.keywords['update'] = None
         if update_proj: prop_proj.keywords['update'] = None
         if update_blend: prop_blend.keywords['update'] = None
         if update_ext: prop_ext.keywords['update'] = None
+        if update_source: prop_source.keywords['update'] = None
         
         try:
             tool_props.interpolation = source_node.interpolation
             tool_props.projection = source_node.projection
             tool_props.projection_blend = source_node.projection_blend
             tool_props.extension = source_node.extension
+            if source_node.image and hasattr(source_node.image, "source"):
+                tool_props.image_source = source_node.image.source
         finally:
             if update_interp: prop_interp.keywords['update'] = update_interp
             if update_proj: prop_proj.keywords['update'] = update_proj
             if update_blend: prop_blend.keywords['update'] = update_blend
             if update_ext: prop_ext.keywords['update'] = update_ext
+            if update_source: prop_source.keywords['update'] = update_source
             
         self.report({'INFO'}, f"Copied settings from '{source_node.name}'")
         return {'FINISHED'}
@@ -99,6 +105,8 @@ class TML_OT_ApplyBatchSettings(Operator):
                 if node.projection == 'BOX':
                     node.projection_blend = tool_props.projection_blend
                 node.extension = tool_props.extension
+                if node.image and hasattr(node.image, "source"):
+                    node.image.source = tool_props.image_source
                 count += 1
             except Exception as e:
                 print(f"TML Apply Error on {node.name}: {e}")

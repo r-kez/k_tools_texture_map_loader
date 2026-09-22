@@ -5,47 +5,47 @@ from . import utils
 
 def update_batch_property(self, context, prop_name):
     """
-    Função genérica para atualizar uma propriedade em todos os nós
-    da árvore alvo (grupo ou material).
+    Generic function to update a property across all nodes
+    in the target tree (group or material).
     """
-    # Context pode não estar disponível em todos os updates, mas tentamos
+    # Context might not be available in all updates, but attempt to retrieve it
     if not context:
         return
 
-    # 1. Obter a árvore alvo com base no search_mode
+    # 1. Get target tree based on search_mode
     target_tree = utils.get_target_node_tree(context)
     if not target_tree:
-        # Nenhum alvo encontrado (material ou grupo), não faz nada.
+        # No target found (material or group), do nothing
         return
 
-    # 2. Encontrar os nós de imagem na árvore alvo
-    image_nodes = utils.find_image_nodes_in_tree(target_tree)
+    # 2. Find image nodes in the target tree (respecting recursive_search)
+    if getattr(self, "recursive_search", False):
+        image_nodes = utils.find_image_nodes_recursive(target_tree, getattr(self, "recursion_depth", 2))
+    else:
+        image_nodes = utils.find_image_nodes_in_tree(target_tree)
     if not image_nodes:
         return
 
-    # 3. Obter o novo valor da propriedade da ferramenta
+    # 3. Get new value of the tool property
     new_value = getattr(self, prop_name)
 
-    # 4. Aplicar em lote
-    #print(f"TML Batch Update: Setting '{prop_name}' to '{new_value}' for {len(image_nodes)} nodes in '{target_tree.name}'.")
+    # 4. Apply in batch
     for node in image_nodes:
         if hasattr(node, prop_name):
             try:
                 setattr(node, prop_name, new_value)
 
-                # Caso especial: se mudamos para 'BOX', aplicar o blend também
+                # Special case: if projection is 'BOX', also apply blend
                 if prop_name == 'projection' and new_value == 'BOX':
                     if hasattr(node, 'projection_blend'):
-                        # Ler o valor atual do blend da ferramenta
                         blend_value = getattr(self, 'projection_blend', 0.5)
                         setattr(node, 'projection_blend', blend_value)
 
             except Exception as e:
-                # Captura erros caso a propriedade não possa ser definida (raro)
                 print(f"TML Error setting {prop_name} on {node.name}: {e}")
 
 
-# Callbacks individuais (agora funcionam com a lógica atualizada)
+# Individual callbacks
 def update_interpolation(self, context):
     update_batch_property(self, context, "interpolation")
 
@@ -56,15 +56,60 @@ def update_extension(self, context):
     update_batch_property(self, context, "extension")
 
 def update_projection_blend(self, context):
-    # Só aplicar se a projeção já for 'BOX'
+    # Only apply if projection is already 'BOX'
     if self.projection == 'BOX':
         update_batch_property(self, context, "projection_blend")
+
+def update_image_source(self, context):
+    if not context:
+        return
+    target_tree = utils.get_target_node_tree(context)
+    if not target_tree:
+        return
+    if getattr(self, "recursive_search", False):
+        image_nodes = utils.find_image_nodes_recursive(target_tree, getattr(self, "recursion_depth", 2))
+    else:
+        image_nodes = utils.find_image_nodes_in_tree(target_tree)
+    if not image_nodes:
+        return
+    new_value = getattr(self, "image_source", 'FILE')
+    for node in image_nodes:
+        if node.image and hasattr(node.image, "source"):
+            try:
+                node.image.source = new_value
+            except Exception as e:
+                print(f"TML Error setting image.source on {node.name}: {e}")
+
+# Callbacks for bidirectional synchronization between selected_group_only (Bool) and search_mode (Enum)
+def update_selected_group_only(self, context):
+    new_mode = 'ACTIVE_GROUP' if self.selected_group_only else 'FULL_MATERIAL'
+    if self.search_mode != new_mode:
+        self.search_mode = new_mode
+
+    if not self.selected_group_only:
+        # General mode: activate Textures tab to inspect material image nodes
+        self.panel_menu = 'TEXTURES'
+    else:
+        # Group mode: if currently on TEXTURES and no active group, switch to GROUPS
+        if self.panel_menu == 'TEXTURES':
+            active_group = utils.get_active_group_node(context) if context else None
+            if not active_group:
+                self.panel_menu = 'GROUPS'
+
+def update_search_mode(self, context):
+    is_group = (self.search_mode == 'ACTIVE_GROUP')
+    if self.selected_group_only != is_group:
+        self.selected_group_only = is_group
+    if is_group and self.panel_menu == 'TEXTURES':
+        active_group = utils.get_active_group_node(context) if context else None
+        if not active_group:
+            self.panel_menu = 'GROUPS'
 
 # --- Property Group ---
 
 class TML_ToolProperties(PropertyGroup):
     """
-    Propriedades de ferramenta para operações em lote.
+    Tool properties for batch operations.
     """
     
     add_pom: BoolProperty( # type: ignore
@@ -78,6 +123,13 @@ class TML_ToolProperties(PropertyGroup):
         description="Use standard Blender Principled BSDF instead of K-Tools BSDF group during One-Click Setup",
         default=False
     )
+
+    selected_group_only: BoolProperty( # type: ignore
+        name="Selected Group Only",
+        description="When enabled, operates only on the selected Node Group. When disabled (General mode), operates on all image nodes in the material",
+        default=True,
+        update=update_selected_group_only
+    )
     
     search_mode: EnumProperty( # type: ignore
             name="Search Mode",
@@ -87,6 +139,7 @@ class TML_ToolProperties(PropertyGroup):
                 ('FULL_MATERIAL', "General", "Operate on all nodes in the material"),
             ],
             default='ACTIVE_GROUP',
+            update=update_search_mode
         )
     
     interpolation: EnumProperty( # type: ignore
@@ -124,6 +177,18 @@ class TML_ToolProperties(PropertyGroup):
         default='REPEAT',
         update=update_extension
     )
+    image_source: EnumProperty( # type: ignore
+        name="Source",
+        description="Source of the image texture (Single File, UDIM Tiles, Sequence, Movie)",
+        items=[
+            ('FILE', 'Single Image', 'Single image file'),
+            ('TILED', 'UDIM Tiles', 'Tiled UDIM image texture'),
+            ('SEQUENCE', 'Sequence', 'Multiple image files, as a sequence'),
+            ('MOVIE', 'Movie', 'Movie file'),
+        ],
+        default='FILE',
+        update=update_image_source
+    )
     projection_blend: FloatProperty( # type: ignore
         name="Blend",
         description="Blend factor for Box projection",
@@ -155,6 +220,12 @@ class TML_ToolProperties(PropertyGroup):
         max=10
     )
 
+    expand_settings: BoolProperty( # type: ignore
+        name="Expand Settings",
+        description="Expand settings section (Setup POM, Use Principled, Search Mode)",
+        default=False
+    )
+
     expand_search_mode: BoolProperty( # type: ignore
         name="Expand Search Mode",
         description="",
@@ -181,16 +252,16 @@ class TML_ToolProperties(PropertyGroup):
 
     panel_menu: bpy.props.EnumProperty( # type: ignore
         name="Panel Menu",
-        description="",
+        description="Active panel tab",
         items=[
-            ('SEARCH', "Search", ""),
-            ('GROUPS', "Groups", ""),
-            ('UTILITY', "Utility", "")
+            ('TEXTURES', "Textures & Loader", "Texture loading, inspection and batch settings"),
+            ('GROUPS', "Add Node Groups", "Node group creation tools"),
+            ('UTILITY', "Utility Tools", "Texture utility and conversion tools")
         ],
-        default='SEARCH'
+        default='TEXTURES'
     )
 
-# --- Registro ---
+# --- Registration ---
 
 classes = (
     TML_ToolProperties,
@@ -200,7 +271,7 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     
-    # Anexa o PropertyGroup à Cena
+    # Attach PropertyGroup to Scene
     Scene.tml_tool_props = PointerProperty(
         type=TML_ToolProperties,
         name="TML Tool Properties"

@@ -210,8 +210,11 @@ class TML_OT_OneClickSetup(Operator, OperatorFileListElement):
         n_map.select = False
         if n_pow:
             n_pow.select = False
-        n_load.select = False
         n_bsdf.select = False
+
+        # Keep Map Loader selected and active so it is focused in the UI & Shader Editor
+        n_load.select = True
+        mat_tree.nodes.active = n_load
 
         if prefs and getattr(prefs, "auto_apply_settings", True):
             bpy.ops.tml.apply_material_settings('EXEC_DEFAULT')
@@ -293,4 +296,71 @@ class TML_OT_ImageListInfo(Operator):
         col.label(text="Handled by Packed (ORM/ARM) map", icon='LINKED')
 
     def execute(self, context):
+        return {'FINISHED'}
+
+
+class TML_OT_ReloadMaterialTextures(Operator):
+    """
+    Reloads all image textures associated with the active material or target tree (like Alt + R).
+    """
+    bl_idname = "tml.reload_material_textures"
+    bl_label = "Reload Material Textures"
+    bl_description = "Reload all image files in the current material/node group (Alt + R)"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return utils.get_target_node_tree(context) is not None or utils.get_material_from_context(context) is not None
+
+    def execute(self, context):
+        tool_props = getattr(context.scene, "tml_tool_props", None)
+        recursive = tool_props.recursive_search if tool_props else True
+        depth = tool_props.recursion_depth if tool_props else 2
+
+        # Collect target trees: target_tree and material node_tree
+        trees_to_search = set()
+        target_tree = utils.get_target_node_tree(context)
+        if target_tree:
+            trees_to_search.add(target_tree)
+        mat = utils.get_material_from_context(context)
+        if mat and mat.use_nodes and mat.node_tree:
+            trees_to_search.add(mat.node_tree)
+
+        images_to_reload = set()
+        for tree in trees_to_search:
+            if recursive:
+                nodes = utils.find_image_nodes_recursive(tree, depth)
+            else:
+                nodes = utils.find_image_nodes_in_tree(tree)
+            for node in nodes:
+                if node.image and node.image not in images_to_reload:
+                    images_to_reload.add(node.image)
+
+        if not images_to_reload:
+            self.report({'INFO'}, "No textures to reload.")
+            return {'FINISHED'}
+
+        reloaded_count = 0
+        failed_count = 0
+        for img in images_to_reload:
+            try:
+                img.reload()
+                reloaded_count += 1
+            except Exception as e:
+                print(f"TML Warning: Could not reload image '{img.name}': {e}")
+                failed_count += 1
+
+        # Force redraw of node editor and 3d views
+        for window in context.window_manager.windows:
+            for area in window.screen.areas:
+                if area.type in {'NODE_EDITOR', 'VIEW_3D', 'IMAGE_EDITOR'}:
+                    area.tag_redraw()
+
+        msg = f"Reloaded {reloaded_count} texture(s)."
+        if failed_count > 0:
+            msg += f" ({failed_count} failed - see console)"
+            self.report({'WARNING'}, msg)
+        else:
+            self.report({'INFO'}, msg)
+
         return {'FINISHED'}

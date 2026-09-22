@@ -67,6 +67,43 @@ class TML_OT_RegisterShortcut(Operator):
         return {'FINISHED'}
 
 
+class TML_OT_RegisterReloadShortcut(Operator):
+    """Restore the Reload Material Textures shortcut to default (Alt + R)"""
+    bl_idname = "tml.register_reload_shortcut"
+    bl_label = "Restore Default Reload Shortcut"
+    bl_options = {'REGISTER', 'INTERNAL'}
+
+    def execute(self, context):
+        wm = context.window_manager
+        kc = wm.keyconfigs.addon
+        if not kc:
+            self.report({'WARNING'}, "Addon keyconfig not found. Shortcut might not work in this Blender version.")
+            return {'CANCELLED'}
+
+        km = kc.keymaps.new(name='Node Editor', space_type='NODE_EDITOR')
+        
+        kmi = None
+        for item in km.keymap_items:
+            if item.idname == "tml.reload_material_textures":
+                kmi = item
+                break
+        
+        if kmi:
+            km.keymap_items.remove(kmi)
+            self.report({'INFO'}, "Shortcut restored to default (Alt + R).")
+        else:
+            self.report({'INFO'}, "Shortcut 'Alt + R' registered.")
+            
+        km.keymap_items.new("tml.reload_material_textures", 'R', 'PRESS', alt=True)
+            
+        for window in context.window_manager.windows:
+            for area in window.screen.areas:
+                if area.type == 'PREFERENCES':
+                    area.tag_redraw()
+                    
+        return {'FINISHED'}
+
+
 class TML_OT_PackTextures(Operator):
     """Fuses internal AO, Roughness, and Metallic images into a single ORM map"""
     bl_idname = "tml.pack_textures"
@@ -80,18 +117,17 @@ class TML_OT_PackTextures(Operator):
             return False
 
         node = getattr(context, "active_node", None)
-        if not node:
-            return False
-            
-        if node.type != 'GROUP' or not getattr(node, "node_tree", None):
-            return False
-            
-        return "Loader" in node.node_tree.name or "Loader" in node.name
+        if node and utils.is_map_loader_node(node):
+            return True
+
+        return utils.find_map_loader_node(context) is not None
 
     def execute(self, context):
-        node = context.active_node
-        
-        if not node or node.type != 'GROUP' or "Map Loader" not in node.node_tree.name:
+        node = getattr(context, "active_node", None)
+        if not node or not utils.is_map_loader_node(node):
+            node = utils.find_map_loader_node(context)
+
+        if not node or not utils.is_map_loader_node(node):
             self.report({'WARNING'}, "Please select a K-Tools Map Loader node.")
             return {'CANCELLED'}
 
